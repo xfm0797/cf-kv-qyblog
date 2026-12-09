@@ -1,0 +1,9 @@
+# 必填：管理员密码（或用下方 ADMIN_PASSWORD_HASH 代替）
+ADMIN_PASSWORD=change-me
+# 必填：会话签名密钥，务必替换为长随机串，且不要与管理员密码相同。
+# 未配置时后台会被禁用（无法登录），且不再有任何可预测的回退值。
+SESSION_SECRET=change-me-to-a-long-random-string
+# 站点对外地址，用于 RSS/Sitemap/Canonical；留空时自动使用请求 origin
+SITE_URL=http://localhost:8787
+# 可选：使用 sha256 密码哈希代替明文密码
+# ADMIN_PASSWORD_HASH=

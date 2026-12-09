@@ -1,0 +1,20 @@
+name = "qingyu-blog"
+main = "src/index.ts"
+compatibility_date = "2026-12-02"
+
+# 先执行 wrangler kv namespace create BLOG_KV 与 wrangler kv namespace create BLOG_KV --preview
+# 然后把生成的 id / preview_id 填到这里。
+[[kv_namespaces]]
+binding = "BLOG_KV"
+id = "replace_with_your_kv_namespace_id"
+preview_id = "replace_with_your_preview_namespace_id"
+
+[vars]
+SITE_NAME = "青屿札记"
+SITE_DESCRIPTION = "记录技术、生活与灵感的一片清新小岛。"
+
+# 部署前请务必设置以下机密（wrangler secret put <名称>）：
+#   ADMIN_PASSWORD 或 ADMIN_PASSWORD_HASH  —— 管理员密码（必填）
+#   SESSION_SECRET   —— 会话签名密钥（必填，长随机串；未配置则后台禁用）
+#   SITE_URL         —— 站点对外地址，例如 https://blog.example.com（可选，缺省用请求 origin）
+# 注意：SESSION_SECRET 不要与管理员密码相同，也不要使用任何默认值。

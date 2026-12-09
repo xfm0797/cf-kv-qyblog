@@ -1,0 +1,31 @@
+{
+  "name": "qingyu-blog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "青屿博客：基于 Cloudflare Workers + KV 的轻量动态博客，支持在线管理文章、分类、页面与友链。",
+  "author": "XFM (https://github.com/xfm0797)",
+  "license": "MIT",
+  "homepage": "https://github.com/xfm0797/cf-kv-qyblog#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xfm0797/cf-kv-qyblog.git"
+  },
+  "keywords": [
+    "cloudflare-workers",
+    "cloudflare-kv",
+    "blog",
+    "markdown",
+    "serverless"
+  ],
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.0.0"
+  }
+}
