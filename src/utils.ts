@@ -47,8 +47,12 @@ export function slugify(input: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/** KV 键上限 512 字节，slug 过长（尤其中文，每字 3 字节）会让键溢出，这里预留安全余量。 */
+const MAX_SLUG_LENGTH = 60;
+
 export function normalizeSlug(input: string, fallback: string): string {
-  return slugify(input) || slugify(fallback) || `item-${Date.now().toString(36)}`;
+  const raw = slugify(input) || slugify(fallback) || `item-${Date.now().toString(36)}`;
+  return raw.slice(0, MAX_SLUG_LENGTH).replace(/-+$/, '') || `item-${Date.now().toString(36)}`;
 }
 
 export function uid(prefix: string): string {
@@ -188,6 +192,9 @@ export function htmlResponse(body: string, status = 200, headers: HeadersInit = 
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
       ...headers,
     },
   });
@@ -232,19 +239,23 @@ export async function memo<T>(
     if (cached.expires > Date.now()) return cached.value as T;
   }
 
+  // 用条目对象本身作为"代际标记"：加载期间若该 key 被 invalidateMemo 删除，
+  // 这里的写回会被跳过，避免旧数据覆盖刚写入的新值。
+  const entry: MemoEntry = { expires: Date.now() + ttlMs };
   const pending = (async () => {
     try {
       const value = await loader();
-      memory.set(key, { value, expires: Date.now() + ttlMs });
+      if (memory.get(key) === entry) memory.set(key, { value, expires: Date.now() + ttlMs });
       return value;
     } catch (error) {
-      memory.delete(key);
+      if (memory.get(key) === entry) memory.delete(key);
       throw error;
     }
   })();
+  entry.promise = pending;
 
   trimMemo();
-  memory.set(key, { promise: pending, expires: Date.now() + ttlMs });
+  memory.set(key, entry);
   return pending;
 }
 
@@ -321,11 +332,21 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * 管理员凭证指纹：与会话绑定，修改 ADMIN_PASSWORD(_HASH) 或 SESSION_SECRET 后
+ * 已签发的会话立即失效，避免改密后旧 Cookie 仍可登录。
+ */
+async function adminFingerprint(env: Env): Promise<string> {
+  const credential = String(env.ADMIN_PASSWORD_HASH || env.ADMIN_PASSWORD || '').trim();
+  return (await sha256Hex(`${getSecret(env)}:${credential}`)).slice(0, 16);
+}
+
 export async function createSessionCookie(env: Env, days = 7): Promise<string> {
   const secret = requireSecret(env);
   const payload: SessionPayload = {
     exp: Date.now() + days * 24 * 60 * 60 * 1000,
     u: 'admin',
+    p: await adminFingerprint(env),
   };
   const raw = JSON.stringify(payload);
   const signature = await hmacHex(secret, raw);
@@ -346,6 +367,8 @@ export async function readSession(request: Request, env: Env): Promise<SessionPa
     if (!timingSafeEqual(signature, expected)) return null;
     const payload = JSON.parse(decoded) as SessionPayload;
     if (!payload || typeof payload.exp !== 'number' || payload.exp < Date.now()) return null;
+    // 凭证已变更（改密码 / 换密钥）时指纹不匹配，旧会话作废。
+    if (payload.p !== (await adminFingerprint(env))) return null;
     return payload;
   } catch {
     return null;

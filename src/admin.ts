@@ -97,6 +97,18 @@ function clearLoginFailures(ip: string): void {
   loginAttempts.delete(ip);
 }
 
+/** 登录表单 CSRF 的时间窗：窗口内可复用，跨窗口时兼容上一窗口，避免长时间停留后表单失效。 */
+const LOGIN_CSRF_WINDOW_MS = 2 * 60 * 60 * 1000;
+const LOGIN_BODY_LIMIT = 64 * 1024;
+
+function loginCsrfBucket(now = Date.now()): number {
+  return Math.floor(now / LOGIN_CSRF_WINDOW_MS);
+}
+
+function loginCsrfToken(env: Env, bucket = loginCsrfBucket()): Promise<string> {
+  return hmacHex(getSecret(env), `login-csrf:${bucket}`);
+}
+
 function field(label: string, name: string, value: unknown, type = 'text', attrs = ''): string {
   return `<div class="field"><label for="f-${name}">${escapeHtml(label)}</label><input id="f-${name}" name="${name}" type="${type}" value="${escapeHtml(value ?? '')}" ${attrs}></div>`;
 }
@@ -274,7 +286,7 @@ async function loginRoute(
   const next = safeNext(url.searchParams.get('next'));
   const hint = setupHint(env);
   // 未配置会话密钥时不生成可用的登录 CSRF，登录表单形同虚设。
-  const loginCsrf = hasSecret(env) ? await hmacHex(getSecret(env), 'login-csrf') : '';
+  const loginCsrf = hasSecret(env) ? await loginCsrfToken(env) : '';
   const ip = loginIp(request);
 
   if (request.method === 'GET') return renderLogin(settings, next, loginCsrf, '', hint);
@@ -286,13 +298,27 @@ async function loginRoute(
     return textResponse('登录尝试次数过多，请 10 分钟后再试。', 429);
   }
 
-  const form = await request.formData();
-  if (String(form.get('_csrf') || '') !== loginCsrf) {
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(contentLength) && contentLength > LOGIN_BODY_LIMIT) {
+    return textResponse('请求体过大。', 413);
+  }
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return textResponse('请求格式错误，请刷新页面后重试。', 400);
+  }
+  const submittedCsrf = String(form.get('_csrf') || '');
+  const expectedCsrf = await loginCsrfToken(env);
+  const previousCsrf = await loginCsrfToken(env, loginCsrfBucket() - 1);
+  if (!timingSafeEqual(submittedCsrf, expectedCsrf) && !timingSafeEqual(submittedCsrf, previousCsrf)) {
     return textResponse('CSRF 验证失败，请刷新页面后重试。', 403);
   }
   const password = String(form.get('password') || '');
   if (!(await verifyPassword(env, password))) {
     recordLoginFailure(ip);
+    // 固定延时降低爆破速度：内存限流只在单个 isolate 内生效，不能作为唯一防线。
+    await new Promise((resolve) => setTimeout(resolve, 350));
     return renderLogin(
       settings,
       safeNext(String(form.get('next') || '')),
@@ -547,13 +573,15 @@ async function saveCategoryRoute(form: FormData, env: Env): Promise<Response> {
   if (categoryIndex.some((item) => item.slug === slug && item.slug !== oldSlug)) {
     return redirect('/admin/categories?error=slug');
   }
+  // 编辑时保留原创建时间，避免每次保存都被覆盖成当前时间。
+  const existing = oldSlug ? await getCategory(env, oldSlug, true) : null;
   const category: Category = {
     id: stableId,
     name,
     slug,
     description: String(form.get('description') || '').trim(),
     color: normalizeColor(String(form.get('color') || '')),
-    createdAt: nowISO(),
+    createdAt: existing?.createdAt || nowISO(),
   };
   await saveCategory(env, category, oldSlug || undefined);
   await bumpVersion(env);
@@ -592,6 +620,7 @@ async function pageEditor(env: Env, slug: string | null, csrf: string): Promise<
   const content = `<div class="admin-card"><h2>${slug ? '编辑页面' : '新增页面'}</h2>
     <form method="post" action="/admin/pages">
       ${hidden('id', slug || '', csrf)}
+      <input type="hidden" name="pageId" value="${escapeHtml(current.id)}">
       <div class="form-grid">
         ${field('标题', 'title', current.title, 'text', 'required')}
         ${field('Slug（留空自动生成）', 'slug', current.slug, 'text', 'placeholder="about"')}
@@ -612,7 +641,8 @@ async function savePageRoute(form: FormData, env: Env): Promise<Response> {
     return redirect('/admin/pages?error=slug');
   }
   const page: Page = {
-    id: oldSlug || uid('page'),
+    // 稳定 ID：改 slug 不漂移；旧表单未带 pageId 时回退到原 slug。
+    id: String(form.get('pageId') || '').trim() || oldSlug || uid('page'),
     slug,
     title,
     content: String(form.get('content') || ''),
@@ -676,6 +706,8 @@ async function linkEditor(env: Env, id: string | null, csrf: string): Promise<Re
 
 async function saveLinkRoute(form: FormData, env: Env): Promise<Response> {
   const id = String(form.get('id') || '').trim() || uid('link');
+  // 编辑时保留原创建时间，避免每次保存都被覆盖成当前时间。
+  const existing = (await getLinkIndex(env)).find((item) => item.id === id) || null;
   const link: LinkItem = {
     id,
     name: String(form.get('name') || '').trim() || '未命名友链',
@@ -685,7 +717,7 @@ async function saveLinkRoute(form: FormData, env: Env): Promise<Response> {
     category: String(form.get('category') || '').trim(),
     order: Number(form.get('order') || 0) || 0,
     status: form.get('status') === 'draft' ? 'draft' : 'published',
-    createdAt: nowISO(),
+    createdAt: existing?.createdAt || nowISO(),
   };
   await saveLink(env, link);
   await bumpVersion(env);
@@ -911,10 +943,10 @@ async function routeAdmin(
   }
   if (path === '/admin/posts/new' && request.method === 'GET') return postEditor(env, null, csrf);
   let match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
-  if (match && request.method === 'GET') return postEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === 'GET') return postEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/posts\/([^/]+)\/delete$/);
   if (match && request.method === 'POST') {
-    await deletePost(env, decodeURIComponent(match[1]));
+    await deletePost(env, match[1]);
     await bumpVersion(env);
     return redirect('/admin/posts?deleted=1');
   }
@@ -925,10 +957,10 @@ async function routeAdmin(
   }
   if (path === '/admin/categories/new' && request.method === 'GET') return categoryEditor(env, null, csrf);
   match = path.match(/^\/admin\/categories\/([^/]+)\/edit$/);
-  if (match && request.method === 'GET') return categoryEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === 'GET') return categoryEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/categories\/([^/]+)\/delete$/);
   if (match && request.method === 'POST') {
-    await deleteCategory(env, decodeURIComponent(match[1]));
+    await deleteCategory(env, match[1]);
     await bumpVersion(env);
     return redirect('/admin/categories?deleted=1');
   }
@@ -939,10 +971,10 @@ async function routeAdmin(
   }
   if (path === '/admin/pages/new' && request.method === 'GET') return pageEditor(env, null, csrf);
   match = path.match(/^\/admin\/pages\/([^/]+)\/edit$/);
-  if (match && request.method === 'GET') return pageEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === 'GET') return pageEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/pages\/([^/]+)\/delete$/);
   if (match && request.method === 'POST') {
-    await deletePage(env, decodeURIComponent(match[1]));
+    await deletePage(env, match[1]);
     await bumpVersion(env);
     return redirect('/admin/pages?deleted=1');
   }
@@ -953,10 +985,10 @@ async function routeAdmin(
   }
   if (path === '/admin/links/new' && request.method === 'GET') return linkEditor(env, null, csrf);
   match = path.match(/^\/admin\/links\/([^/]+)\/edit$/);
-  if (match && request.method === 'GET') return linkEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === 'GET') return linkEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/links\/([^/]+)\/delete$/);
   if (match && request.method === 'POST') {
-    await deleteLink(env, decodeURIComponent(match[1]));
+    await deleteLink(env, match[1]);
     await bumpVersion(env);
     return redirect('/admin/links?deleted=1');
   }
@@ -1000,7 +1032,7 @@ async function routeAdmin(
     return mediaUploadRoute(form, env, url);
   }
   match = path.match(/^\/admin\/media\/([^/]+)\/delete$/);
-  if (match && request.method === 'POST') return mediaDeleteRoute(decodeURIComponent(match[1]), env);
+  if (match && request.method === 'POST') return mediaDeleteRoute(match[1], env);
 
   return htmlResponse(layout(settings, '未找到', '<div class="empty"><h2>后台页面不存在</h2><p><a href="/admin">返回概览</a></p></div>'), 404);
 }

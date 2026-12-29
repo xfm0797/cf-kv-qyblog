@@ -402,12 +402,13 @@ async function publicRoute(
   if (path === '/archive') return archiveRoute(env, settings, url);
   if (path === '/search') return searchRoute(env, settings, url);
 
+  // 路径已在入口处整体解码一次，这里的捕获段直接使用，避免二次解码抛 URIError。
   let match = path.match(/^\/posts\/([^/]+)$/);
-  if (match) return postDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return postDetailRoute(env, settings, match[1], url);
   match = path.match(/^\/categories\/([^/]+)$/);
-  if (match) return categoryDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return categoryDetailRoute(env, settings, match[1], url);
   match = path.match(/^\/pages\/([^/]+)$/);
-  if (match) return pageDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return pageDetailRoute(env, settings, match[1], url);
 
   if (path === '/rss.xml' || path === '/sitemap.xml' || path === '/robots.txt') {
     const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === 'published'));
@@ -439,10 +440,11 @@ async function withCache(
 ): Promise<Response> {
   const cache = caches.default;
   const cacheUrl = new URL(request.url);
-  // 只保留影响页面的 query（分页），避免任意参数生成无限缓存条目。
-  for (const key of new Set(cacheUrl.searchParams.keys())) {
-    if (key !== 'page') cacheUrl.searchParams.delete(key);
-  }
+  // 只保留规范化后的分页参数：非法/任意 page 值统一归为 1，避免生成无限缓存条目。
+  const rawPage = Number(cacheUrl.searchParams.get('page') ?? '1');
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : '1';
+  cacheUrl.search = '';
+  cacheUrl.searchParams.set('page', page);
   cacheUrl.searchParams.set('__blog_v', String(version || 1));
   const cacheKey = new Request(cacheUrl.toString(), { method: 'GET' });
   const cached = await cache.match(cacheKey);

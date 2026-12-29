@@ -29,8 +29,10 @@ function slugify(input) {
   return String(input ?? "").trim().toLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 __name(slugify, "slugify");
+var MAX_SLUG_LENGTH = 60;
 function normalizeSlug(input, fallback) {
-  return slugify(input) || slugify(fallback) || `item-${Date.now().toString(36)}`;
+  const raw = slugify(input) || slugify(fallback) || `item-${Date.now().toString(36)}`;
+  return raw.slice(0, MAX_SLUG_LENGTH).replace(/-+$/, "") || `item-${Date.now().toString(36)}`;
 }
 __name(normalizeSlug, "normalizeSlug");
 function uid(prefix) {
@@ -148,6 +150,9 @@ function htmlResponse(body, status = 200, headers = {}) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
       ...headers
     }
   });
@@ -187,18 +192,20 @@ async function memo(key, ttlMs, loader) {
     if (cached.promise) return cached.promise;
     if (cached.expires > Date.now()) return cached.value;
   }
+  const entry = { expires: Date.now() + ttlMs };
   const pending = (async () => {
     try {
       const value = await loader();
-      memory.set(key, { value, expires: Date.now() + ttlMs });
+      if (memory.get(key) === entry) memory.set(key, { value, expires: Date.now() + ttlMs });
       return value;
     } catch (error) {
-      memory.delete(key);
+      if (memory.get(key) === entry) memory.delete(key);
       throw error;
     }
   })();
+  entry.promise = pending;
   trimMemo();
-  memory.set(key, { promise: pending, expires: Date.now() + ttlMs });
+  memory.set(key, entry);
   return pending;
 }
 __name(memo, "memo");
@@ -265,11 +272,17 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 __name(timingSafeEqual, "timingSafeEqual");
+async function adminFingerprint(env) {
+  const credential = String(env.ADMIN_PASSWORD_HASH || env.ADMIN_PASSWORD || "").trim();
+  return (await sha256Hex(`${getSecret(env)}:${credential}`)).slice(0, 16);
+}
+__name(adminFingerprint, "adminFingerprint");
 async function createSessionCookie(env, days = 7) {
   const secret = requireSecret(env);
   const payload = {
     exp: Date.now() + days * 24 * 60 * 60 * 1e3,
-    u: "admin"
+    u: "admin",
+    p: await adminFingerprint(env)
   };
   const raw = JSON.stringify(payload);
   const signature = await hmacHex(secret, raw);
@@ -289,6 +302,7 @@ async function readSession(request, env) {
     if (!timingSafeEqual(signature, expected)) return null;
     const payload = JSON.parse(decoded);
     if (!payload || typeof payload.exp !== "number" || payload.exp < Date.now()) return null;
+    if (payload.p !== await adminFingerprint(env)) return null;
     return payload;
   } catch {
     return null;
@@ -484,10 +498,12 @@ async function getPost(env, slug, force = false) {
 }
 __name(getPost, "getPost");
 async function savePost(env, post, oldSlug) {
-  if (oldSlug && oldSlug !== post.slug) await env.BLOG_KV.delete(`post:${oldSlug}`);
   await env.BLOG_KV.put(`post:${post.slug}`, JSON.stringify(post));
   invalidateMemo(`post:${post.slug}`);
-  if (oldSlug) invalidateMemo(`post:${oldSlug}`);
+  if (oldSlug && oldSlug !== post.slug) {
+    await env.BLOG_KV.delete(`post:${oldSlug}`);
+    invalidateMemo(`post:${oldSlug}`);
+  }
   await mutateIndex(env, KEYS.posts, (index) => [
     postSummary(post),
     ...index.filter((item) => item.slug !== post.slug && item.slug !== oldSlug)
@@ -511,10 +527,12 @@ async function getPage(env, slug, force = false) {
 }
 __name(getPage, "getPage");
 async function savePage(env, page2, oldSlug) {
-  if (oldSlug && oldSlug !== page2.slug) await env.BLOG_KV.delete(`page:${oldSlug}`);
   await env.BLOG_KV.put(`page:${page2.slug}`, JSON.stringify(page2));
   invalidateMemo(`page:${page2.slug}`);
-  if (oldSlug) invalidateMemo(`page:${oldSlug}`);
+  if (oldSlug && oldSlug !== page2.slug) {
+    await env.BLOG_KV.delete(`page:${oldSlug}`);
+    invalidateMemo(`page:${oldSlug}`);
+  }
   await mutateIndex(env, KEYS.pages, (index) => [
     pageSummary(page2),
     ...index.filter((item) => item.slug !== page2.slug && item.slug !== oldSlug)
@@ -538,10 +556,12 @@ async function getCategory(env, slug, force = false) {
 }
 __name(getCategory, "getCategory");
 async function saveCategory(env, category, oldSlug) {
-  if (oldSlug && oldSlug !== category.slug) await env.BLOG_KV.delete(`category:${oldSlug}`);
   await env.BLOG_KV.put(`category:${category.slug}`, JSON.stringify(category));
   invalidateMemo(`category:${category.slug}`);
-  if (oldSlug) invalidateMemo(`category:${oldSlug}`);
+  if (oldSlug && oldSlug !== category.slug) {
+    await env.BLOG_KV.delete(`category:${oldSlug}`);
+    invalidateMemo(`category:${oldSlug}`);
+  }
   await mutateIndex(env, KEYS.categories, (index) => [
     categorySummary(category),
     ...index.filter((item) => item.slug !== category.slug && item.slug !== oldSlug)
@@ -1043,7 +1063,7 @@ async function deleteRemoteImage(provider, config, deleteHash) {
 }
 __name(deleteRemoteImage, "deleteRemoteImage");
 
-// ../node_modules/qrcode-generator/dist/qrcode.mjs
+// node_modules/qrcode-generator/dist/qrcode.mjs
 var qrcode = /* @__PURE__ */ __name(function(typeNumber, errorCorrectionLevel) {
   const PAD0 = 236;
   const PAD1 = 17;
@@ -3330,6 +3350,16 @@ function clearLoginFailures(ip) {
   loginAttempts.delete(ip);
 }
 __name(clearLoginFailures, "clearLoginFailures");
+var LOGIN_CSRF_WINDOW_MS = 2 * 60 * 60 * 1e3;
+var LOGIN_BODY_LIMIT = 64 * 1024;
+function loginCsrfBucket(now = Date.now()) {
+  return Math.floor(now / LOGIN_CSRF_WINDOW_MS);
+}
+__name(loginCsrfBucket, "loginCsrfBucket");
+function loginCsrfToken(env, bucket = loginCsrfBucket()) {
+  return hmacHex(getSecret(env), `login-csrf:${bucket}`);
+}
+__name(loginCsrfToken, "loginCsrfToken");
 function field(label, name, value, type = "text", attrs = "") {
   return `<div class="field"><label for="f-${name}">${escapeHtml(label)}</label><input id="f-${name}" name="${name}" type="${type}" value="${escapeHtml(value ?? "")}" ${attrs}></div>`;
 }
@@ -3473,7 +3503,7 @@ __name(setupHint, "setupHint");
 async function loginRoute(request, env, url, settings) {
   const next = safeNext(url.searchParams.get("next"));
   const hint = setupHint(env);
-  const loginCsrf = hasSecret(env) ? await hmacHex(getSecret(env), "login-csrf") : "";
+  const loginCsrf = hasSecret(env) ? await loginCsrfToken(env) : "";
   const ip = loginIp(request);
   if (request.method === "GET") return renderLogin(settings, next, loginCsrf, "", hint);
   if (request.method !== "POST") return textResponse("Method Not Allowed", 405);
@@ -3483,13 +3513,26 @@ async function loginRoute(request, env, url, settings) {
   if (loginBlocked(ip)) {
     return textResponse("\u767B\u5F55\u5C1D\u8BD5\u6B21\u6570\u8FC7\u591A\uFF0C\u8BF7 10 \u5206\u949F\u540E\u518D\u8BD5\u3002", 429);
   }
-  const form = await request.formData();
-  if (String(form.get("_csrf") || "") !== loginCsrf) {
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > LOGIN_BODY_LIMIT) {
+    return textResponse("\u8BF7\u6C42\u4F53\u8FC7\u5927\u3002", 413);
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return textResponse("\u8BF7\u6C42\u683C\u5F0F\u9519\u8BEF\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5\u3002", 400);
+  }
+  const submittedCsrf = String(form.get("_csrf") || "");
+  const expectedCsrf = await loginCsrfToken(env);
+  const previousCsrf = await loginCsrfToken(env, loginCsrfBucket() - 1);
+  if (!timingSafeEqual(submittedCsrf, expectedCsrf) && !timingSafeEqual(submittedCsrf, previousCsrf)) {
     return textResponse("CSRF \u9A8C\u8BC1\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5\u3002", 403);
   }
   const password = String(form.get("password") || "");
   if (!await verifyPassword(env, password)) {
     recordLoginFailure(ip);
+    await new Promise((resolve) => setTimeout(resolve, 350));
     return renderLogin(
       settings,
       safeNext(String(form.get("next") || "")),
@@ -3724,13 +3767,14 @@ async function saveCategoryRoute(form, env) {
   if (categoryIndex.some((item) => item.slug === slug && item.slug !== oldSlug)) {
     return redirect("/admin/categories?error=slug");
   }
+  const existing = oldSlug ? await getCategory(env, oldSlug, true) : null;
   const category = {
     id: stableId,
     name,
     slug,
     description: String(form.get("description") || "").trim(),
     color: normalizeColor(String(form.get("color") || "")),
-    createdAt: nowISO()
+    createdAt: existing?.createdAt || nowISO()
   };
   await saveCategory(env, category, oldSlug || void 0);
   await bumpVersion(env);
@@ -3767,6 +3811,7 @@ async function pageEditor(env, slug, csrf) {
   const content = `<div class="admin-card"><h2>${slug ? "\u7F16\u8F91\u9875\u9762" : "\u65B0\u589E\u9875\u9762"}</h2>
     <form method="post" action="/admin/pages">
       ${hidden("id", slug || "", csrf)}
+      <input type="hidden" name="pageId" value="${escapeHtml(current.id)}">
       <div class="form-grid">
         ${field("\u6807\u9898", "title", current.title, "text", "required")}
         ${field("Slug\uFF08\u7559\u7A7A\u81EA\u52A8\u751F\u6210\uFF09", "slug", current.slug, "text", 'placeholder="about"')}
@@ -3787,7 +3832,8 @@ async function savePageRoute(form, env) {
     return redirect("/admin/pages?error=slug");
   }
   const page2 = {
-    id: oldSlug || uid("page"),
+    // 稳定 ID：改 slug 不漂移；旧表单未带 pageId 时回退到原 slug。
+    id: String(form.get("pageId") || "").trim() || oldSlug || uid("page"),
     slug,
     title,
     content: String(form.get("content") || ""),
@@ -3849,6 +3895,7 @@ async function linkEditor(env, id, csrf) {
 __name(linkEditor, "linkEditor");
 async function saveLinkRoute(form, env) {
   const id = String(form.get("id") || "").trim() || uid("link");
+  const existing = (await getLinkIndex(env)).find((item) => item.id === id) || null;
   const link = {
     id,
     name: String(form.get("name") || "").trim() || "\u672A\u547D\u540D\u53CB\u94FE",
@@ -3858,7 +3905,7 @@ async function saveLinkRoute(form, env) {
     category: String(form.get("category") || "").trim(),
     order: Number(form.get("order") || 0) || 0,
     status: form.get("status") === "draft" ? "draft" : "published",
-    createdAt: nowISO()
+    createdAt: existing?.createdAt || nowISO()
   };
   await saveLink(env, link);
   await bumpVersion(env);
@@ -4054,10 +4101,10 @@ async function routeAdmin(request, env, path, url) {
   }
   if (path === "/admin/posts/new" && request.method === "GET") return postEditor(env, null, csrf);
   let match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
-  if (match && request.method === "GET") return postEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === "GET") return postEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/posts\/([^/]+)\/delete$/);
   if (match && request.method === "POST") {
-    await deletePost(env, decodeURIComponent(match[1]));
+    await deletePost(env, match[1]);
     await bumpVersion(env);
     return redirect("/admin/posts?deleted=1");
   }
@@ -4067,10 +4114,10 @@ async function routeAdmin(request, env, path, url) {
   }
   if (path === "/admin/categories/new" && request.method === "GET") return categoryEditor(env, null, csrf);
   match = path.match(/^\/admin\/categories\/([^/]+)\/edit$/);
-  if (match && request.method === "GET") return categoryEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === "GET") return categoryEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/categories\/([^/]+)\/delete$/);
   if (match && request.method === "POST") {
-    await deleteCategory(env, decodeURIComponent(match[1]));
+    await deleteCategory(env, match[1]);
     await bumpVersion(env);
     return redirect("/admin/categories?deleted=1");
   }
@@ -4080,10 +4127,10 @@ async function routeAdmin(request, env, path, url) {
   }
   if (path === "/admin/pages/new" && request.method === "GET") return pageEditor(env, null, csrf);
   match = path.match(/^\/admin\/pages\/([^/]+)\/edit$/);
-  if (match && request.method === "GET") return pageEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === "GET") return pageEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/pages\/([^/]+)\/delete$/);
   if (match && request.method === "POST") {
-    await deletePage(env, decodeURIComponent(match[1]));
+    await deletePage(env, match[1]);
     await bumpVersion(env);
     return redirect("/admin/pages?deleted=1");
   }
@@ -4093,10 +4140,10 @@ async function routeAdmin(request, env, path, url) {
   }
   if (path === "/admin/links/new" && request.method === "GET") return linkEditor(env, null, csrf);
   match = path.match(/^\/admin\/links\/([^/]+)\/edit$/);
-  if (match && request.method === "GET") return linkEditor(env, decodeURIComponent(match[1]), csrf);
+  if (match && request.method === "GET") return linkEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/links\/([^/]+)\/delete$/);
   if (match && request.method === "POST") {
-    await deleteLink(env, decodeURIComponent(match[1]));
+    await deleteLink(env, match[1]);
     await bumpVersion(env);
     return redirect("/admin/links?deleted=1");
   }
@@ -4138,7 +4185,7 @@ async function routeAdmin(request, env, path, url) {
     return mediaUploadRoute(form, env, url);
   }
   match = path.match(/^\/admin\/media\/([^/]+)\/delete$/);
-  if (match && request.method === "POST") return mediaDeleteRoute(decodeURIComponent(match[1]), env);
+  if (match && request.method === "POST") return mediaDeleteRoute(match[1], env);
   return htmlResponse(layout(settings, "\u672A\u627E\u5230", '<div class="empty"><h2>\u540E\u53F0\u9875\u9762\u4E0D\u5B58\u5728</h2><p><a href="/admin">\u8FD4\u56DE\u6982\u89C8</a></p></div>'), 404);
 }
 __name(routeAdmin, "routeAdmin");
@@ -4213,26 +4260,27 @@ __name(renderComments, "renderComments");
 // src/markdown.ts
 function inline(raw) {
   let text = escapeHtml(raw);
-  const codeTokens = [];
-  text = text.replace(/`([^`]+)`/g, (_match, code) => {
-    codeTokens.push(`<code class="inline-code">${code}</code>`);
-    return `${codeTokens.length - 1}`;
-  });
-  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt, url) => {
-    const src = sanitizeHref(url);
-    return `<img src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
-  });
+  const tokens = [];
+  const hold = /* @__PURE__ */ __name((html) => `${tokens.push(html) - 1}`, "hold");
+  text = text.replace(
+    /`([^`]+)`/g,
+    (_match, code) => hold(`<code class="inline-code">${code}</code>`)
+  );
+  text = text.replace(
+    /!\[([^\]]*)\]\(([^)]+)\)/g,
+    (_match, alt, url) => hold(`<img src="${sanitizeHref(url)}" alt="${alt}" loading="lazy" decoding="async">`)
+  );
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, url) => {
     const href = sanitizeHref(url);
     const external = /^https?:\/\//i.test(href);
-    return `<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+    return hold(`<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`);
   });
   text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
   text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   text = text.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
   text = text.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  return text.replace(/\u0001(\d+)\u0001/g, (_match, index) => codeTokens[Number(index)] || "");
+  return text.replace(/\u0001(\d+)\u0001/g, (_match, index) => tokens[Number(index)] || "");
 }
 __name(inline, "inline");
 function plainText(raw) {
@@ -4646,11 +4694,11 @@ async function publicRoute(env, settings, path, url) {
   if (path === "/archive") return archiveRoute(env, settings, url);
   if (path === "/search") return searchRoute(env, settings, url);
   let match = path.match(/^\/posts\/([^/]+)$/);
-  if (match) return postDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return postDetailRoute(env, settings, match[1], url);
   match = path.match(/^\/categories\/([^/]+)$/);
-  if (match) return categoryDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return categoryDetailRoute(env, settings, match[1], url);
   match = path.match(/^\/pages\/([^/]+)$/);
-  if (match) return pageDetailRoute(env, settings, decodeURIComponent(match[1]), url);
+  if (match) return pageDetailRoute(env, settings, match[1], url);
   if (path === "/rss.xml" || path === "/sitemap.xml" || path === "/robots.txt") {
     const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === "published"));
     if (path === "/rss.xml") return rssRoute(settings, posts, url.origin);
@@ -4678,9 +4726,10 @@ __name(publicRoute, "publicRoute");
 async function withCache(request, ctx, version, handler) {
   const cache = caches.default;
   const cacheUrl = new URL(request.url);
-  for (const key of new Set(cacheUrl.searchParams.keys())) {
-    if (key !== "page") cacheUrl.searchParams.delete(key);
-  }
+  const rawPage = Number(cacheUrl.searchParams.get("page") ?? "1");
+  const page2 = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : "1";
+  cacheUrl.search = "";
+  cacheUrl.searchParams.set("page", page2);
   cacheUrl.searchParams.set("__blog_v", String(version || 1));
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
   const cached = await cache.match(cacheKey);
@@ -4746,4 +4795,4 @@ var index_default = {
 export {
   index_default as default
 };
-
+//# sourceMappingURL=index.js.map

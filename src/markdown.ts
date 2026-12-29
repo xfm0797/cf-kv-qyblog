@@ -2,24 +2,25 @@ import { escapeHtml, sanitizeHref, slugify } from './utils';
 
 function inline(raw: string): string {
   let text = escapeHtml(raw);
-  const codeTokens: string[] = [];
+  const tokens: string[] = [];
+  // 行内代码 / 图片 / 链接先生成占位符，最后统一回填：
+  // 否则后面的 **、_、~~ 正则会改写已生成标签的属性（如 URL 中的 __）。
+  const hold = (html: string): string => `\u0001${tokens.push(html) - 1}\u0001`;
 
-  text = text.replace(/`([^`]+)`/g, (_match, code: string) => {
-    codeTokens.push(`<code class="inline-code">${code}</code>`);
-    return `\u0001${codeTokens.length - 1}\u0001`;
-  });
+  text = text.replace(/`([^`]+)`/g, (_match, code: string) =>
+    hold(`<code class="inline-code">${code}</code>`),
+  );
 
   // 注意：raw 已被 escapeHtml，取出的 url/label 也是转义后的文本。
   // 这里只做协议白名单校验，不能再次转义，否则 & 会变成 &amp;amp; 破坏查询参数。
-  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt: string, url: string) => {
-    const src = sanitizeHref(url);
-    return `<img src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
-  });
+  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt: string, url: string) =>
+    hold(`<img src="${sanitizeHref(url)}" alt="${alt}" loading="lazy" decoding="async">`),
+  );
 
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, url: string) => {
     const href = sanitizeHref(url);
     const external = /^https?:\/\//i.test(href);
-    return `<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
+    return hold(`<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`);
   });
 
   text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -28,7 +29,7 @@ function inline(raw: string): string {
   text = text.replace(/(^|[^_])_([^_\n]+)_/g, '$1<em>$2</em>');
   text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
 
-  return text.replace(/\u0001(\d+)\u0001/g, (_match, index: string) => codeTokens[Number(index)] || '');
+  return text.replace(/\u0001(\d+)\u0001/g, (_match, index: string) => tokens[Number(index)] || '');
 }
 
 function plainText(raw: string): string {

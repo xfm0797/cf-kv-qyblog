@@ -154,4 +154,6 @@ export interface LinkItem {
 export interface SessionPayload {
   exp: number;
   u: string;
+  /** 管理员凭证指纹：改密码或换密钥后旧会话自动失效。 */
+  p?: string;
 }
