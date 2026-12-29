@@ -192,7 +192,7 @@ function safeNext(input: string | null): string {
 const COMMENT_PROVIDERS: CommentProvider[] = ['none', 'giscus', 'twikoo', 'waline', 'custom'];
 const IMAGE_BED_PROVIDERS: ImageBedProvider[] = ['none', 'smms', 'telegraph', 'custom'];
 
-function parseComments(form: FormData, current: CommentsConfig): CommentsConfig | { error: 'comment_url' } {
+function parseComments(form: FormData): CommentsConfig | { error: 'comment_url' } {
   const provider = String(form.get('commentsProvider') || 'none') as CommentProvider;
   const twikooUrl = String(form.get('twikooUrl') || '').trim();
   const walineUrl = String(form.get('walineUrl') || '').trim();
@@ -793,7 +793,8 @@ async function settingsPage(env: Env, csrf: string, notice: string): Promise<Res
 
 async function mediaPage(env: Env, csrf: string, notice: string): Promise<Response> {
   const settings = await getSettings(env, true);
-  const [bed, records] = await Promise.all([Promise.resolve(settings.imageBed), getMediaIndex(env, true)]);
+  const bed = settings.imageBed;
+  const records = await getMediaIndex(env, true);
   const status = imageBedStatus(bed);
 
   const configCard = `<div class="admin-card"><h2>外部图床</h2>
@@ -911,7 +912,7 @@ async function routeAdmin(
       return textResponse('请求格式错误，请刷新页面后重试。', 400);
     }
   }
-  if (form && String(form.get('_csrf') || '') !== csrf) {
+  if (form && !timingSafeEqual(String(form.get('_csrf') || ''), csrf)) {
     return textResponse('CSRF 验证失败，请刷新页面后重试。', 403);
   }
   const notice = noticeFrom(url);
@@ -1000,7 +1001,7 @@ async function routeAdmin(
       if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
         return redirect('/admin/settings?error=url');
       }
-      const comments = parseComments(form, settings.comments);
+      const comments = parseComments(form);
       if ('error' in comments) return redirect(`/admin/settings?error=${comments.error}`);
       const imageBed = parseImageBed(form, settings.imageBed);
       if ('error' in imageBed) return redirect(`/admin/settings?error=${imageBed.error}`);

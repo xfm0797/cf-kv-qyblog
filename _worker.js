@@ -44,44 +44,46 @@ function nowISO() {
 }
 __name(nowISO, "nowISO");
 var DISPLAY_TZ = "Asia/Shanghai";
+var DATE_FORMAT = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: DISPLAY_TZ
+});
+var DATE_TIME_FORMAT = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: DISPLAY_TZ
+});
+var PARTS_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: DISPLAY_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false
+});
 function formatDate(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "\u2014";
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    timeZone: DISPLAY_TZ
-  }).format(date);
+  return DATE_FORMAT.format(date);
 }
 __name(formatDate, "formatDate");
 function formatDateTime(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "\u2014";
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: DISPLAY_TZ
-  }).format(date);
+  return DATE_TIME_FORMAT.format(date);
 }
 __name(formatDateTime, "formatDateTime");
 function cnParts(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: DISPLAY_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).formatToParts(date);
   const result = {};
-  for (const part of parts) result[part.type] = part.value;
+  for (const part of PARTS_FORMAT.formatToParts(date)) result[part.type] = part.value;
   return result;
 }
 __name(cnParts, "cnParts");
@@ -3425,7 +3427,7 @@ function safeNext(input) {
 __name(safeNext, "safeNext");
 var COMMENT_PROVIDERS = ["none", "giscus", "twikoo", "waline", "custom"];
 var IMAGE_BED_PROVIDERS = ["none", "smms", "telegraph", "custom"];
-function parseComments(form, current) {
+function parseComments(form) {
   const provider = String(form.get("commentsProvider") || "none");
   const twikooUrl = String(form.get("twikooUrl") || "").trim();
   const walineUrl = String(form.get("walineUrl") || "").trim();
@@ -3981,7 +3983,8 @@ async function settingsPage(env, csrf, notice) {
 __name(settingsPage, "settingsPage");
 async function mediaPage(env, csrf, notice) {
   const settings = await getSettings(env, true);
-  const [bed, records] = await Promise.all([Promise.resolve(settings.imageBed), getMediaIndex(env, true)]);
+  const bed = settings.imageBed;
+  const records = await getMediaIndex(env, true);
   const status = imageBedStatus(bed);
   const configCard = `<div class="admin-card"><h2>\u5916\u90E8\u56FE\u5E8A</h2>
     <p>\u5F53\u524D\u670D\u52A1\u5546\uFF1A<strong>${escapeHtml(status.label)}</strong>${status.ready ? '<span class="status published">\u53EF\u7528</span>' : '<span class="status draft">\u672A\u5C31\u7EEA</span>'}</p>
@@ -4073,7 +4076,7 @@ async function routeAdmin(request, env, path, url) {
       return textResponse("\u8BF7\u6C42\u683C\u5F0F\u9519\u8BEF\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5\u3002", 400);
     }
   }
-  if (form && String(form.get("_csrf") || "") !== csrf) {
+  if (form && !timingSafeEqual(String(form.get("_csrf") || ""), csrf)) {
     return textResponse("CSRF \u9A8C\u8BC1\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5\u3002", 403);
   }
   const notice = noticeFrom(url);
@@ -4154,7 +4157,7 @@ async function routeAdmin(request, env, path, url) {
       if (rawUrl && !/^https?:\/\//i.test(rawUrl)) {
         return redirect("/admin/settings?error=url");
       }
-      const comments = parseComments(form, settings.comments);
+      const comments = parseComments(form);
       if ("error" in comments) return redirect(`/admin/settings?error=${comments.error}`);
       const imageBed = parseImageBed(form, settings.imageBed);
       if ("error" in imageBed) return redirect(`/admin/settings?error=${imageBed.error}`);
@@ -4723,13 +4726,15 @@ Sitemap: ${base}/sitemap.xml
   return notFound(settings, url.origin);
 }
 __name(publicRoute, "publicRoute");
-async function withCache(request, ctx, version, handler) {
+async function withCache(request, ctx, version, path, handler) {
   const cache = caches.default;
   const cacheUrl = new URL(request.url);
-  const rawPage = Number(cacheUrl.searchParams.get("page") ?? "1");
-  const page2 = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : "1";
   cacheUrl.search = "";
-  cacheUrl.searchParams.set("page", page2);
+  if (path === "/posts") {
+    const rawPage = Number(new URL(request.url).searchParams.get("page") ?? "1");
+    const page2 = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : "1";
+    cacheUrl.searchParams.set("page", page2);
+  }
   cacheUrl.searchParams.set("__blog_v", String(version || 1));
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
   const cached = await cache.match(cacheKey);
@@ -4770,6 +4775,7 @@ var index_default = {
         request,
         ctx,
         settings.version,
+        path,
         () => publicRoute(env, settings, path, url)
       );
     } catch (error) {

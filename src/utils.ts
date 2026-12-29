@@ -65,44 +65,50 @@ export function nowISO(): string {
 
 export const DISPLAY_TZ = 'Asia/Shanghai';
 
+// Intl.DateTimeFormat 构造开销较大，按 isolate 复用实例，避免每次渲染都重新创建。
+const DATE_FORMAT = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: DISPLAY_TZ,
+});
+
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: DISPLAY_TZ,
+});
+
+const PARTS_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: DISPLAY_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 export function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: DISPLAY_TZ,
-  }).format(date);
+  return DATE_FORMAT.format(date);
 }
 
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: DISPLAY_TZ,
-  }).format(date);
+  return DATE_TIME_FORMAT.format(date);
 }
 
 function cnParts(iso: string): Record<string, string> | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: DISPLAY_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(date);
   const result: Record<string, string> = {};
-  for (const part of parts) result[part.type] = part.value;
+  for (const part of PARTS_FORMAT.formatToParts(date)) result[part.type] = part.value;
   return result;
 }
 

@@ -436,15 +436,19 @@ async function withCache(
   request: Request,
   ctx: ExecutionContext,
   version: number,
+  path: string,
   handler: () => Promise<Response>,
 ): Promise<Response> {
   const cache = caches.default;
   const cacheUrl = new URL(request.url);
-  // 只保留规范化后的分页参数：非法/任意 page 值统一归为 1，避免生成无限缓存条目。
-  const rawPage = Number(cacheUrl.searchParams.get('page') ?? '1');
-  const page = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : '1';
   cacheUrl.search = '';
-  cacheUrl.searchParams.set('page', page);
+  // 只有文章列表页使用 page 参数：先规范化再入键，其余页面的查询串直接丢弃，
+  // 避免任意 ?page= / ?utm= 组合生成无限缓存条目把 Cache API 撑爆。
+  if (path === '/posts') {
+    const rawPage = Number(new URL(request.url).searchParams.get('page') ?? '1');
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? String(Math.floor(rawPage)) : '1';
+    cacheUrl.searchParams.set('page', page);
+  }
   cacheUrl.searchParams.set('__blog_v', String(version || 1));
   const cacheKey = new Request(cacheUrl.toString(), { method: 'GET' });
   const cached = await cache.match(cacheKey);
@@ -493,7 +497,7 @@ export default {
       }
 
       const settings = await getSettings(env);
-      return withCache(request, ctx, settings.version, () =>
+      return withCache(request, ctx, settings.version, path, () =>
         publicRoute(env, settings, path, url),
       );
     } catch (error) {
