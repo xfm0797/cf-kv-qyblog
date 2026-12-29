@@ -6,7 +6,6 @@ import {
   OG_DEFAULT_PNG_BASE64,
 } from './assets';
 import { renderComments } from './comments';
-import { renderMarkdown } from './markdown';
 import {
   getCategoryIndex,
   getLinkIndex,
@@ -27,18 +26,20 @@ import {
   sectionHead,
   shareBar,
 } from './theme';
-import type { Env, PostSummary, SiteSettings } from './types';
+import type { CategorySummary, Env, PageSummary, PostSummary, SiteSettings } from './types';
 import {
   escapeHtml,
   escapeXml,
   formatDate,
   highlight,
   htmlResponse,
+  isPubliclyVisible,
   jsonResponse,
   localMonthKey,
   siteBaseUrl,
   textResponse,
 } from './utils';
+import { pageArticleHtml, postArticleHtml } from './views';
 
 const PUBLIC_CACHE = 'public, max-age=60, s-maxage=3600, stale-while-revalidate=300';
 /** 内置静态资源（favicon、默认分享图）：内容随版本固定，可长缓存。 */
@@ -105,9 +106,10 @@ async function homeRoute(env: Env, settings: SiteSettings, url: URL): Promise<Re
     getCategoryIndex(env),
     getLinkIndex(env),
   ]);
-  const posts = sortPosts(postIndex.filter((item) => item.status === 'published'));
-  const featured = posts[0];
-  const rest = posts.slice(1, 7);
+  const posts = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
+  // 优先使用后台手动指定的精选文章，未指定时回退到最新一篇。
+  const featured = posts.find((item) => item.featured) || posts[0];
+  const rest = posts.filter((item) => item.slug !== featured?.slug).slice(0, 6);
   const categoryCards = categories
     .slice(0, 8)
     .map((category) => {
@@ -148,7 +150,7 @@ async function homeRoute(env: Env, settings: SiteSettings, url: URL): Promise<Re
 
 async function postsRoute(env: Env, settings: SiteSettings, url: URL): Promise<Response> {
   const [postIndex, categories] = await Promise.all([getPostIndex(env), getCategoryIndex(env)]);
-  const posts = sortPosts(postIndex.filter((item) => item.status === 'published'));
+  const posts = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const perPage = 9;
   const totalPages = Math.max(1, Math.ceil(posts.length / perPage));
   const requested = Number(url.searchParams.get('page') || 1);
@@ -168,25 +170,19 @@ async function postDetailRoute(env: Env, settings: SiteSettings, slug: string, u
     getPostIndex(env),
     getCategoryIndex(env),
   ]);
-  if (!post || post.status !== 'published') return notFound(settings, url.origin);
+  if (!post || !isPubliclyVisible(post)) return notFound(settings, url.origin);
   const category = categories.find((item) => item.id === post.categoryId);
   const related = sortPosts(
-    postIndex.filter((item) => item.status === 'published' && item.categoryId === post.categoryId && item.slug !== slug),
+    postIndex.filter(
+      (item) => isPubliclyVisible(item) && item.categoryId === post.categoryId && item.slug !== slug,
+    ),
   ).slice(0, 3);
 
   const base = siteBaseUrl(settings.url, url.origin);
   const postUrl = `${base}/posts/${encodeURIComponent(slug)}`;
   const shareHtml = settings.share.enabled ? shareBar(postUrl, `${post.title} · ${settings.name}`) : '';
 
-  const body = `<article class="article">
-    <header class="article-header">
-      <div class="card-top"><span class="pill" ${category?.color ? `style="background:${escapeHtml(category.color)}1a;color:${escapeHtml(category.color)}"` : ''}>${escapeHtml(category?.name || '未分类')}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
-      <h1>${escapeHtml(post.title)}</h1>
-      <div class="article-meta"><span>发布于 ${formatDate(post.publishedAt)}</span><span>更新于 ${formatDate(post.updatedAt)}</span><span>${post.tags.map((tag) => `#${escapeHtml(tag)}`).join('  ')}</span></div>
-    </header>
-    <div class="markdown">${renderMarkdown(post.content)}</div>
-    ${shareHtml}
-  </article>
+  const body = `${postArticleHtml({ post, category, share: shareHtml })}
   ${renderComments(settings)}
   ${related.length ? `<section class="section wrap">${sectionHead('相关文章', '继续读点别的', '/posts')}<div class="grid grid-3">${related.map((item) => postCard(item, categories)).join('')}</div></section>` : ''}`;
 
@@ -210,7 +206,7 @@ async function categoriesRoute(env: Env, settings: SiteSettings, url: URL): Prom
   const body = `<section class="section wrap">
     ${sectionHead('文章分类', '按主题浏览全部内容')}
     <div class="grid grid-3">${categories.map((category) => {
-      const count = posts.filter((item) => item.status === 'published' && item.categoryId === category.id).length;
+      const count = posts.filter((item) => isPubliclyVisible(item) && item.categoryId === category.id).length;
       return `<a class="card post-card" href="/categories/${encodeURIComponent(category.slug)}"><div class="card-top"><span class="pill" style="background:${escapeHtml(category.color)}1a;color:${escapeHtml(category.color)}">分类</span><span>${count} 篇</span></div><h3>${escapeHtml(category.name)}</h3><p>${escapeHtml(category.description || '暂无描述')}</p><span class="read-more">查看文章 →</span></a>`;
     }).join('') || '<div class="empty"><h2>暂无分类</h2></div>'}</div>
   </section>`;
@@ -221,7 +217,7 @@ async function categoryDetailRoute(env: Env, settings: SiteSettings, slug: strin
   const [categories, posts] = await Promise.all([getCategoryIndex(env), getPostIndex(env)]);
   const category = categories.find((item) => item.slug === slug);
   if (!category) return notFound(settings, url.origin);
-  const list = sortPosts(posts.filter((item) => item.status === 'published' && item.categoryId === category.id));
+  const list = sortPosts(posts.filter((item) => isPubliclyVisible(item) && item.categoryId === category.id));
   const body = `<section class="section wrap">
     ${sectionHead(category.name, category.description || '这个分类下的全部文章', '/categories', '所有分类')}
     <div class="grid grid-3">${list.map((item) => postCard(item, categories)).join('') || '<div class="empty"><h2>这个分类还没有文章</h2></div>'}</div>
@@ -231,7 +227,7 @@ async function categoryDetailRoute(env: Env, settings: SiteSettings, slug: strin
 
 async function pagesRoute(env: Env, settings: SiteSettings, url: URL): Promise<Response> {
   const pages = await getPageIndex(env);
-  const list = pages.filter((item) => item.status === 'published');
+  const list = pages.filter((item) => isPubliclyVisible(item));
   const body = `<section class="section wrap">
     ${sectionHead('独立页面', '关于、项目与更多内容')}
     <div class="grid grid-3">${list.map((item) => `<a class="card post-card" href="/pages/${encodeURIComponent(item.slug)}"><div class="card-top"><span class="pill">页面</span><span>${formatDate(item.updatedAt)}</span></div><h3>${escapeHtml(item.title)}</h3><span class="read-more">查看页面 →</span></a>`).join('') || '<div class="empty"><h2>暂无页面</h2></div>'}</div>
@@ -241,8 +237,8 @@ async function pagesRoute(env: Env, settings: SiteSettings, url: URL): Promise<R
 
 async function pageDetailRoute(env: Env, settings: SiteSettings, slug: string, url: URL): Promise<Response> {
   const pageData = await getPage(env, slug);
-  if (!pageData || pageData.status !== 'published') return notFound(settings, url.origin);
-  const body = `<article class="article"><header class="article-header"><div class="card-top"><span class="pill">独立页面</span><time>${formatDate(pageData.updatedAt)}</time></div><h1>${escapeHtml(pageData.title)}</h1></header><div class="markdown">${renderMarkdown(pageData.content)}</div></article>`;
+  if (!pageData || !isPubliclyVisible(pageData)) return notFound(settings, url.origin);
+  const body = pageArticleHtml(pageData);
   return page(layout(settings, pageData.title, body, { active: 'pages', origin: url.origin, canonicalPath: `/pages/${encodeURIComponent(slug)}` }));
 }
 
@@ -265,7 +261,7 @@ async function linksRoute(env: Env, settings: SiteSettings, url: URL): Promise<R
 }
 
 async function archiveRoute(env: Env, settings: SiteSettings, url: URL): Promise<Response> {
-  const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === 'published'));
+  const posts = sortPosts((await getPostIndex(env)).filter((item) => isPubliclyVisible(item)));
   const groups = new Map<string, PostSummary[]>();
   for (const post of posts) {
     const key = localMonthKey(post.publishedAt);
@@ -288,7 +284,7 @@ async function searchRoute(env: Env, settings: SiteSettings, url: URL): Promise<
     getCategoryIndex(env),
     getPageIndex(env),
   ]);
-  const published = sortPosts(postIndex.filter((item) => item.status === 'published'));
+  const published = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const lower = query.toLowerCase();
   // 全文搜索：标题、摘要、标签、正文索引片段（savePost 时已生成 searchText）
   const results = lower
@@ -300,7 +296,7 @@ async function searchRoute(env: Env, settings: SiteSettings, url: URL): Promise<
       )
     : [];
   const pageResults = lower
-    ? pages.filter((item) => item.status === 'published' && item.title.toLowerCase().includes(lower))
+    ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower))
     : [];
 
   const resultCards = results
@@ -361,24 +357,41 @@ function rssRoute(settings: SiteSettings, posts: PostSummary[], origin: string):
   });
 }
 
+/** 取一组条目里最新的 updatedAt；没有可用值时回退。 */
+function latestUpdatedAt(items: Array<{ updatedAt?: string }>, fallback: string): string {
+  return items.reduce(
+    (latest, item) => (item.updatedAt && item.updatedAt > latest ? item.updatedAt : latest),
+    fallback,
+  );
+}
+
 function sitemapRoute(
   settings: SiteSettings,
   posts: PostSummary[],
-  categorySlugs: string[],
-  pageSlugs: string[],
+  categories: CategorySummary[],
+  pages: PageSummary[],
   origin: string,
 ): Response {
   const base = siteBaseUrl(settings.url, origin);
+  // 用内容真实的最后更新时间：每次请求都取当前时间会让爬虫误判全站天天更新。
+  const emptyFallback = '1970-01-01T00:00:00.000Z';
+  const siteUpdatedAt = latestUpdatedAt([...posts, ...pages], emptyFallback);
   const locs = [
-    { url: `${base}/`, lastmod: new Date().toISOString() },
-    { url: `${base}/posts`, lastmod: new Date().toISOString() },
-    { url: `${base}/archive`, lastmod: new Date().toISOString() },
-    { url: `${base}/categories`, lastmod: new Date().toISOString() },
-    { url: `${base}/pages`, lastmod: new Date().toISOString() },
-    { url: `${base}/links`, lastmod: new Date().toISOString() },
+    { url: `${base}/`, lastmod: siteUpdatedAt },
+    { url: `${base}/posts`, lastmod: siteUpdatedAt },
+    { url: `${base}/archive`, lastmod: siteUpdatedAt },
+    { url: `${base}/categories`, lastmod: siteUpdatedAt },
+    { url: `${base}/pages`, lastmod: latestUpdatedAt(pages, siteUpdatedAt) },
+    { url: `${base}/links`, lastmod: siteUpdatedAt },
     ...posts.map((post) => ({ url: `${base}/posts/${encodeURIComponent(post.slug)}`, lastmod: post.updatedAt })),
-    ...categorySlugs.map((slug) => ({ url: `${base}/categories/${encodeURIComponent(slug)}`, lastmod: new Date().toISOString() })),
-    ...pageSlugs.map((slug) => ({ url: `${base}/pages/${encodeURIComponent(slug)}`, lastmod: new Date().toISOString() })),
+    ...categories.map((category) => ({
+      url: `${base}/categories/${encodeURIComponent(category.slug)}`,
+      lastmod: latestUpdatedAt(
+        posts.filter((post) => post.categoryId === category.id),
+        siteUpdatedAt,
+      ),
+    })),
+    ...pages.map((page) => ({ url: `${base}/pages/${encodeURIComponent(page.slug)}`, lastmod: page.updatedAt })),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs
     .map((item) => `<url><loc>${escapeXml(item.url)}</loc><lastmod>${escapeXml(item.lastmod.slice(0, 10))}</lastmod></url>`)
@@ -411,7 +424,7 @@ async function publicRoute(
   if (match) return pageDetailRoute(env, settings, match[1], url);
 
   if (path === '/rss.xml' || path === '/sitemap.xml' || path === '/robots.txt') {
-    const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === 'published'));
+    const posts = sortPosts((await getPostIndex(env)).filter((item) => isPubliclyVisible(item)));
     if (path === '/rss.xml') return rssRoute(settings, posts, url.origin);
     const base = siteBaseUrl(settings.url, url.origin);
     if (path === '/robots.txt') {
@@ -423,8 +436,8 @@ async function publicRoute(
     return sitemapRoute(
       settings,
       posts,
-      categories.map((item) => item.slug),
-      pages.filter((item) => item.status === 'published').map((item) => item.slug),
+      categories,
+      pages.filter((item) => isPubliclyVisible(item)),
       url.origin,
     );
   }

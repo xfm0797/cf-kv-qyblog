@@ -21,6 +21,7 @@
   "scripts": {
     "dev": "wrangler dev --local",
     "build": "wrangler deploy --dry-run --outdir dist",
+    "sync:worker": "cp dist/index.js _worker.js",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/register.mjs --test tests/*.test.ts",

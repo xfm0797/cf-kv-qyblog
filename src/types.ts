@@ -105,6 +105,8 @@ export interface Post {
   cover: string;
   publishedAt: string;
   updatedAt: string;
+  /** 是否在首页「编辑精选」推荐；未设置时回退到最新文章 */
+  featured?: boolean;
 }
 
 export interface PostSummary {
@@ -118,6 +120,8 @@ export interface PostSummary {
   cover: string;
   publishedAt: string;
   updatedAt: string;
+  /** 同样带入索引，首页无需读取正文即可判断精选 */
+  featured?: boolean;
   /** 正文纯文本片段（截断），用于全文搜索，避免搜索时逐篇读取 KV */
   searchText?: string;
 }

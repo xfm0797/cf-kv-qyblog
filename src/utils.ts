@@ -171,6 +171,20 @@ export function markdownToPlainText(markdown: string, maxLength = 1000): string 
     .slice(0, maxLength);
 }
 
+/**
+ * 前台可见性：已发布且发布时间已到。
+ * 用于「定时发布」——publishedAt 位于未来时对访客不可见，到点自动公开。
+ */
+export function isPubliclyVisible(
+  item: { status: string; publishedAt?: string },
+  now = Date.now(),
+): boolean {
+  if (item.status !== 'published') return false;
+  if (!item.publishedAt) return true;
+  const published = new Date(item.publishedAt).getTime();
+  return Number.isNaN(published) || published <= now;
+}
+
 /** 对已匹配到关键词的文本做 HTML 转义并用 <mark> 高亮关键词。 */
 export function highlight(text: string, query: string): string {
   const raw = String(text ?? '');

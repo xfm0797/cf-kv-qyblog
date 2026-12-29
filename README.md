@@ -32,6 +32,9 @@
 - **文章分享**：文章详情页内置分享栏——复制链接（带 Toast 反馈）、**微信扫码**（二维码由 Worker 服务端本地生成，无外部请求、不泄露访问 URL）、微博、QQ、X / Twitter、Telegram、系统原生分享（`navigator.share`，不支持时自动回退为复制）；可在站点设置中一键关闭。
 - **外部图床**：站点设置中配置 **SM.MS** / **Telegraph** / 自定义上传 API 后，后台「图床」页面可在线上传图片——上传由 Worker 代理（Token 不暴露给浏览器），自动记录上传历史，一键复制链接，SM.MS 支持远端删除。
 - **安全**：密码登录、签名 Cookie、CSRF 校验、登录失败限流、HttpOnly + SameSite Cookie。
+- **写作体验**：文章页自动生成**目录（TOC）**（取 h2/h3，同名标题自动去重锚点）；后台支持**草稿 / 定时文章预览**（按前台样式渲染，访客不可见）；**定时发布**——发布时间未到的文章对前台、搜索、RSS 与 Sitemap 全部隐藏；首页「编辑精选」可在编辑器勾选指定，未指定时回退最新一篇。
+- **数据备份**：后台概览一键**导出 JSON 备份**（全部 KV 键值原样打包，仅登录可见、POST + CSRF 保护）。
+- **持续集成**：GitHub Actions 执行 `npm run ci`（类型检查 + 单元测试 + 构建），并校验 `_worker.js` 与源码构建产物一致，避免预构建文件漂移。
 - **免费计划优化**：摘要索引与正文分离（搜索索引随摘要一并存储，搜索零额外 KV 读取）、Cache API 页面缓存、版本号失效缓存、isolate 内短时缓存与串行锁。
 - **依赖**：唯一打包依赖为 `qrcode-generator`（MIT，服务端生成微信二维码 SVG）；二维码与默认分享图均本地生成，不依赖任何第三方在线服务。
 
@@ -204,6 +207,9 @@ npm install
 npx wrangler kv namespace create BLOG_KV --preview  # 把 preview_id 填入 wrangler.toml
 npm run dev                      # http://localhost:8787
 npm run typecheck                # 类型检查
+npm test                         # 单元测试（node:test）
+npm run ci                       # 类型检查 + 单元测试 + 构建
+npm run build && npm run sync:worker   # 重新生成 _worker.js 预构建产物
 ```
 
 `.dev.vars` 只影响本地模拟环境，已被 `.gitignore` 排除，**不要**提交到仓库。
@@ -236,10 +242,12 @@ src/
   markdown.ts   Markdown 渲染
   comments.ts   评论组件（Giscus / Twikoo / Waline / 自定义）渲染
   imagebed.ts   外部图床上传代理（SM.MS / Telegraph / 自定义 API）
-  theme.ts      主题 HTML/CSS、OG/Twitter Card、分享栏、编辑器工具栏与上传脚本
+  theme.ts      主题 HTML/CSS、OG/Twitter Card、分享栏、文章目录、编辑器工具栏与上传脚本
+  views.ts      文章 / 页面正文区块渲染（前台详情与后台预览共用，保证预览所见即所得）
   assets.ts     内置 favicon SVG / apple-touch-icon / 默认 OG 分享图（base64）
-  utils.ts      转义、URL 校验、时间、签名与会话
+  utils.ts      转义、URL 校验、时间、可见性判断、签名与会话
   types.ts      类型定义
+tests/          node:test 单元测试（Markdown、slug、URL 白名单、会话指纹、memo 等）
 _worker.js      预构建单文件产物（免构建直接部署用）
 ```
 
@@ -265,6 +273,8 @@ _worker.js      预构建单文件产物（免构建直接部署用）
 - **免费计划额度**：写入操作集中在后台手动编辑，前台读取走索引与缓存，适合个人博客规模。
 - **评论与图床**：评论脚本由访客浏览器直连服务商；图床上传由 Worker 代理转发（每次上传消耗 1 次子请求），Token 保存在站点设置的 KV 中，仅后台可见。自定义评论嵌入代码仅限管理员填写，等同站点所有者输入，请勿填入不可信来源的代码。
 - **静态资源缓存**：`/favicon.svg`、`/og-default.png`、`/apple-touch-icon.png` 内容随版本固定，浏览器侧缓存一天；如自定义了图标/分享图 URL，请自行保证其长期有效。
+- **定时发布**：可见性以请求时刻判断，文章到点后自动公开；已缓存的列表页最多再等一个缓存周期（约 60 秒）刷新。
+- **数据导出**：单次最多导出 500 个 KV 键（超出会在文件里标记 `truncated`）；导出值为 KV 中的原始字符串，恢复时按 key 原样写回即可。
 
 ## 许可证
 

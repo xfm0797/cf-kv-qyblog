@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { renderMarkdown } from '../src/markdown.ts';
+import { renderArticle, renderMarkdown } from '../src/markdown.ts';
 import type { Env } from '../src/types.ts';
 import {
   b64urlDecode,
@@ -10,6 +10,7 @@ import {
   escapeHtml,
   highlight,
   invalidateMemo,
+  isPubliclyVisible,
   markdownToPlainText,
   memo,
   normalizeSlug,
@@ -66,6 +67,28 @@ test('renderMarkdown 基础块级结构', () => {
   assert.ok(html.includes('<h2 id="标题">标题</h2>'));
   assert.ok(html.includes('<ul><li>一</li><li>二</li></ul>'));
   assert.ok(html.includes('data-lang="ts"'));
+});
+
+test('renderArticle 返回目录所需的标题，重复标题 id 自动去重', () => {
+  const { html, headings } = renderArticle('## 安装\n\n正文\n\n### 安装\n\n更多正文\n\n#### 三级以下不进目录');
+  assert.deepEqual(
+    headings.map((item) => [item.level, item.id, item.text]),
+    [
+      [2, '安装', '安装'],
+      [3, '安装-2', '安装'],
+      [4, '三级以下不进目录', '三级以下不进目录'],
+    ],
+  );
+  assert.ok(html.includes('<h3 id="安装-2">安装</h3>'));
+});
+
+test('isPubliclyVisible 支持定时发布', () => {
+  const now = Date.parse('2026-12-29T00:00:00.000Z');
+  assert.equal(isPubliclyVisible({ status: 'published', publishedAt: '2026-12-28T00:00:00.000Z' }, now), true);
+  assert.equal(isPubliclyVisible({ status: 'published', publishedAt: '2026-12-30T00:00:00.000Z' }, now), false);
+  assert.equal(isPubliclyVisible({ status: 'draft', publishedAt: '2026-12-01T00:00:00.000Z' }, now), false);
+  // 独立页面没有 publishedAt 字段，只看状态
+  assert.equal(isPubliclyVisible({ status: 'published' }, now), true);
 });
 
 test('slugify 归一化大小写与符号', () => {

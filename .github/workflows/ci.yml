@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # typecheck + 单元测试 + 构建
+      - run: npm run ci
+      # 预构建产物必须与源码构建结果一致，避免 Pages / 静态资产部署方式拿到旧代码
+      - name: 校验 _worker.js 与 dist/index.js 一致
+        run: |
+          if ! diff -q dist/index.js _worker.js; then
+            echo "::error::_worker.js 与源码构建产物不一致，请在本地执行 npm run build && npm run sync:worker 后提交。"
+            exit 1
+          fi

@@ -1,4 +1,5 @@
 import qrcode from 'qrcode-generator';
+import type { Heading } from './markdown';
 import type { CategorySummary, PostSummary, SiteSettings } from './types';
 import { escapeHtml, formatDate, safeUrl, siteBaseUrl, truncate } from './utils';
 
@@ -135,6 +136,14 @@ button,input,select,textarea{font:inherit}
 .markdown img{border-radius:16px;margin:18px 0;box-shadow:var(--shadow-sm)}
 .markdown hr{border:0;border-top:1px dashed var(--line);margin:2em 0}
 mark{background:linear-gradient(transparent 55%,#ffe9a3 55%);color:inherit;padding:0 2px;border-radius:3px}
+.toc{background:var(--surface-soft);border:1px solid var(--line);border-radius:18px;padding:16px 22px 18px;margin:0 0 26px}
+.toc h2{font-size:.92rem;margin:0 0 10px;letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.toc li{font-size:.92rem;line-height:1.5}
+.toc li.toc-l3{padding-left:16px;font-size:.88rem}
+.toc a{color:var(--brand-dark);font-weight:600}
+.toc a:hover{text-decoration:underline;text-underline-offset:3px}
+.status.scheduled{background:#e8f0ff;color:#3a63b8}
 .comments{background:var(--surface);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);padding:clamp(24px,5vw,44px);margin-top:26px}
 .comments h2{margin:0 0 18px;font-size:1.3rem;letter-spacing:-.02em}
 .comments .giscus-wrap{display:flex;justify-content:center}
@@ -602,6 +611,19 @@ export function shareBar(postUrl: string, title: string): string {
       <p>用微信「扫一扫」识别二维码，在手机上继续阅读。</p>
     </div>
   </div>`;
+}
+
+/** 文章目录：只取 h2/h3，少于两条时不展示，避免短文章多出一块噪音。 */
+export function articleToc(headings: Heading[]): string {
+  const items = headings.filter((item) => item.level === 2 || item.level === 3);
+  if (items.length < 2) return '';
+  const links = items
+    .map(
+      (item) =>
+        `<li class="toc-l${item.level}"><a href="#${encodeURIComponent(item.id)}">${escapeHtml(item.text)}</a></li>`,
+    )
+    .join('');
+  return `<nav class="toc" aria-label="文章目录"><h2>目录</h2><ol>${links}</ol></nav>`;
 }
 
 export function postCard(

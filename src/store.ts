@@ -186,6 +186,7 @@ function postSummary(post: Post): PostSummary {
     cover: post.cover,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
+    featured: post.featured,
     searchText: markdownToPlainText(post.content, 1000),
   };
 }

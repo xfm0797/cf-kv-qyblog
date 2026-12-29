@@ -38,6 +38,7 @@ import {
   hasSecret,
   hmacHex,
   htmlResponse,
+  isPubliclyVisible,
   jsonResponse,
   normalizeSlug,
   nowISO,
@@ -49,6 +50,7 @@ import {
   timingSafeEqual,
   uid,
 } from './utils';
+import { pageArticleHtml, postArticleHtml } from './views';
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -419,9 +421,59 @@ async function dashboard(env: Env, csrf: string, notice: string): Promise<Respon
         ${hidden('_dummy', '', csrf)}
         <button class="btn btn-ghost btn-small" type="submit" data-confirm="写入示例内容会覆盖同名示例条目，确定继续吗？">初始化示例内容</button>
       </form>
+      <form method="post" action="/admin/export" style="margin-top:12px">
+        ${hidden('_dummy', '', csrf)}
+        <button class="btn btn-ghost btn-small" type="submit">导出数据备份（JSON）</button>
+      </form>
     </div>
     <div class="admin-card"><h2>最近文章</h2><ul>${recent}</ul></div>`;
   return adminLayout(settings, '管理概览', content, 'overview', csrf, notice);
+}
+
+/** 单次导出最多打包的 KV 键数量，超出时在结果里标记 truncated。 */
+const EXPORT_MAX_KEYS = 500;
+
+/**
+ * 数据导出：把 KV 中的所有键值打包成 JSON 下载，作为异地备份。
+ * 键按批读取（每批 40 个并发），避免一次性拉取过多导致请求超时。
+ */
+async function exportRoute(env: Env): Promise<Response> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await env.BLOG_KV.list({ cursor });
+    for (const key of page.keys) keys.push(key.name);
+    if (page.list_complete || keys.length >= EXPORT_MAX_KEYS) break;
+    cursor = page.cursor;
+  }
+
+  const data: Record<string, string | null> = {};
+  const batchSize = 40;
+  for (let i = 0; i < keys.length; i += batchSize) {
+    const batch = keys.slice(i, i + batchSize);
+    const values = await Promise.all(batch.map((key) => env.BLOG_KV.get(key)));
+    batch.forEach((key, index) => {
+      data[key] = values[index];
+    });
+  }
+
+  const settings = await getSettings(env);
+  const payload = {
+    exportedAt: nowISO(),
+    site: settings.name,
+    count: keys.length,
+    truncated: keys.length >= EXPORT_MAX_KEYS,
+    // key -> 原始存储值（JSON 字符串）：恢复时按 key 原样写回即可
+    data,
+  };
+  const filename = `qingyu-backup-${nowISO().slice(0, 10)}.json`;
+  return new Response(JSON.stringify(payload, null, 2), {
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 async function postsList(env: Env, csrf: string, notice: string): Promise<Response> {
@@ -430,10 +482,14 @@ async function postsList(env: Env, csrf: string, notice: string): Promise<Respon
   const rows = sortPosts(posts)
     .map((post) => {
       const category = categories.find((item) => item.id === post.categoryId);
+      // 已发布但发布时间在未来：前台不可见，后台标注为「定时发布」。
+      const scheduled = post.status === 'published' && !isPubliclyVisible(post);
+      const statusLabel = scheduled ? '定时发布' : post.status === 'published' ? '已发布' : '草稿';
+      const statusClass = scheduled ? 'scheduled' : post.status;
       return `<tr>
-        <td><strong>${escapeHtml(post.title)}</strong><br><span class="hint">/${escapeHtml(post.slug)}</span></td>
+        <td><strong>${escapeHtml(post.title)}</strong>${post.featured ? ' <span class="pill">精选</span>' : ''}<br><span class="hint">/${escapeHtml(post.slug)}</span></td>
         <td>${escapeHtml(category?.name || '未分类')}</td>
-        <td><span class="status ${post.status}">${post.status === 'published' ? '已发布' : '草稿'}</span></td>
+        <td><span class="status ${statusClass}">${statusLabel}</span></td>
         <td>${formatDateTime(post.publishedAt)}</td>
         <td><div class="row-actions"><a class="btn btn-ghost btn-small" href="/admin/posts/${encodeURIComponent(post.slug)}/edit">编辑</a>
           <form method="post" action="/admin/posts/${encodeURIComponent(post.slug)}/delete">${hidden('_dummy', '', csrf)}<button class="btn btn-danger btn-small" type="submit" data-confirm="确定删除这篇文章吗？">删除</button></form></div></td>
@@ -470,7 +526,7 @@ async function postEditor(env: Env, slug: string | null, csrf: string): Promise<
     { value: '', label: '未分类' },
     ...categories.map((item) => ({ value: item.id, label: item.name })),
   ];
-  const content = `<div class="admin-card"><h2>${slug ? '编辑文章' : '写新文章'}</h2>
+  const content = `<div class="admin-card"><div class="section-head"><h2>${slug ? '编辑文章' : '写新文章'}</h2>${slug ? `<a href="/admin/preview/post/${encodeURIComponent(slug)}" target="_blank" rel="noopener">预览 →</a>` : ''}</div>
     <form method="post" action="/admin/posts">
       ${hidden('id', slug || '', csrf)}
       <input type="hidden" name="postId" value="${escapeHtml(current.id)}">
@@ -481,6 +537,10 @@ async function postEditor(env: Env, slug: string | null, csrf: string): Promise<
         ${select('分类', 'categoryId', categoryOptions, current.categoryId)}
         ${field('标签（逗号分隔）', 'tags', current.tags.join(', '))}
         ${select('状态', 'status', statusOptions(), current.status)}
+        <div class="field full"><label style="display:flex;gap:9px;align-items:center;font-weight:700;color:#3c5a62">
+          <input type="checkbox" name="featured" style="width:auto" ${current.featured ? 'checked' : ''}>
+          在首页「编辑精选」推荐这篇文章
+        </label></div>
         ${field('发布时间（北京时间）', 'publishedAt', datetimeLocalValue(current.publishedAt), 'datetime-local')}
         ${field('封面图 URL（可选）', 'cover', current.cover, 'url', 'placeholder="https://..."')}
         <p class="hint" style="grid-column:1/-1;margin:-6px 0 0">提示：可在后台「图床」页面上传图片后复制链接粘贴到这里。</p>
@@ -513,6 +573,7 @@ async function savePostRoute(form: FormData, env: Env): Promise<Response> {
     cover: String(form.get('cover') || '').trim(),
     publishedAt: toISO(String(form.get('publishedAt') || '')),
     updatedAt: nowISO(),
+    featured: form.get('featured') === 'on',
   };
   await savePost(env, post, oldSlug || undefined);
   await bumpVersion(env);
@@ -617,7 +678,7 @@ async function pageEditor(env: Env, slug: string | null, csrf: string): Promise<
     status: 'published',
     updatedAt: nowISO(),
   };
-  const content = `<div class="admin-card"><h2>${slug ? '编辑页面' : '新增页面'}</h2>
+  const content = `<div class="admin-card"><div class="section-head"><h2>${slug ? '编辑页面' : '新增页面'}</h2>${slug ? `<a href="/admin/preview/page/${encodeURIComponent(slug)}" target="_blank" rel="noopener">预览 →</a>` : ''}</div>
     <form method="post" action="/admin/pages">
       ${hidden('id', slug || '', csrf)}
       <input type="hidden" name="pageId" value="${escapeHtml(current.id)}">
@@ -652,6 +713,51 @@ async function savePageRoute(form: FormData, env: Env): Promise<Response> {
   await savePage(env, page, oldSlug || undefined);
   await bumpVersion(env);
   return redirect('/admin/pages?saved=1');
+}
+
+/** 后台预览：按前台样式渲染已保存内容，草稿与定时未到的文章也能查看。 */
+async function previewRoute(
+  env: Env,
+  slug: string,
+  kind: 'post' | 'page',
+  csrf: string,
+): Promise<Response> {
+  const settings = await getSettings(env);
+  const banner = '<div class="notice">预览模式：读取最近一次保存的内容，访客看不到这个页面。</div>';
+  if (kind === 'post') {
+    const [post, categories] = await Promise.all([getPost(env, slug, true), getCategoryIndex(env)]);
+    if (!post) {
+      return adminLayout(
+        settings,
+        '预览失败',
+        '<div class="admin-card"><h2>文章不存在</h2><p><a href="/admin/posts">返回文章列表</a></p></div>',
+        'posts',
+        csrf,
+      );
+    }
+    const category = categories.find((item) => item.id === post.categoryId);
+    const hint = isPubliclyVisible(post)
+      ? ''
+      : '<p class="hint">这篇文章尚未公开（草稿或定时未到），前台访客不可见。</p>';
+    return adminLayout(
+      settings,
+      `预览 · ${post.title}`,
+      `${banner}${postArticleHtml({ post, category })}${hint}`,
+      'posts',
+      csrf,
+    );
+  }
+  const page = await getPage(env, slug, true);
+  if (!page) {
+    return adminLayout(
+      settings,
+      '预览失败',
+      '<div class="admin-card"><h2>页面不存在</h2><p><a href="/admin/pages">返回页面列表</a></p></div>',
+      'pages',
+      csrf,
+    );
+  }
+  return adminLayout(settings, `预览 · ${page.title}`, `${banner}${pageArticleHtml(page)}`, 'pages', csrf);
 }
 
 async function linksList(env: Env, csrf: string, notice: string): Promise<Response> {
@@ -933,6 +1039,14 @@ async function routeAdmin(
     return redirect('/admin?seeded=1');
   }
 
+  if (path === '/admin/export' && request.method === 'POST') return exportRoute(env);
+
+  // 预览：读取已保存内容按前台样式渲染，草稿与定时文章也可查看。
+  let match = path.match(/^\/admin\/preview\/post\/([^/]+)$/);
+  if (match && request.method === 'GET') return previewRoute(env, match[1], 'post', csrf);
+  match = path.match(/^\/admin\/preview\/page\/([^/]+)$/);
+  if (match && request.method === 'GET') return previewRoute(env, match[1], 'page', csrf);
+
   if (path === '/admin' || path === '/admin/') {
     if (request.method !== 'GET') return textResponse('Method Not Allowed', 405);
     return dashboard(env, csrf, notice);
@@ -943,7 +1057,7 @@ async function routeAdmin(
     if (request.method === 'POST' && form) return savePostRoute(form, env);
   }
   if (path === '/admin/posts/new' && request.method === 'GET') return postEditor(env, null, csrf);
-  let match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
+  match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
   if (match && request.method === 'GET') return postEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/posts\/([^/]+)\/delete$/);
   if (match && request.method === 'POST') {

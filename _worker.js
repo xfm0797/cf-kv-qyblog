@@ -126,6 +126,13 @@ function markdownToPlainText(markdown, maxLength = 1e3) {
   return String(markdown ?? "").replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/`([^`]*)`/g, "$1").replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^\s*>\s?/gm, "").replace(/^(\s*)(?:[-*+]|\d+\.)\s+/gm, "$1").replace(/<[^>]+>/g, " ").replace(/[*_~]+/g, "").replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 __name(markdownToPlainText, "markdownToPlainText");
+function isPubliclyVisible(item, now = Date.now()) {
+  if (item.status !== "published") return false;
+  if (!item.publishedAt) return true;
+  const published = new Date(item.publishedAt).getTime();
+  return Number.isNaN(published) || published <= now;
+}
+__name(isPubliclyVisible, "isPubliclyVisible");
 function highlight(text, query) {
   const raw = String(text ?? "");
   const needle = query.trim().toLowerCase();
@@ -469,6 +476,7 @@ function postSummary(post) {
     cover: post.cover,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
+    featured: post.featured,
     searchText: markdownToPlainText(post.content, 1e3)
   };
 }
@@ -2808,6 +2816,14 @@ button,input,select,textarea{font:inherit}
 .markdown img{border-radius:16px;margin:18px 0;box-shadow:var(--shadow-sm)}
 .markdown hr{border:0;border-top:1px dashed var(--line);margin:2em 0}
 mark{background:linear-gradient(transparent 55%,#ffe9a3 55%);color:inherit;padding:0 2px;border-radius:3px}
+.toc{background:var(--surface-soft);border:1px solid var(--line);border-radius:18px;padding:16px 22px 18px;margin:0 0 26px}
+.toc h2{font-size:.92rem;margin:0 0 10px;letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.toc li{font-size:.92rem;line-height:1.5}
+.toc li.toc-l3{padding-left:16px;font-size:.88rem}
+.toc a{color:var(--brand-dark);font-weight:600}
+.toc a:hover{text-decoration:underline;text-underline-offset:3px}
+.status.scheduled{background:#e8f0ff;color:#3a63b8}
 .comments{background:var(--surface);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);padding:clamp(24px,5vw,44px);margin-top:26px}
 .comments h2{margin:0 0 18px;font-size:1.3rem;letter-spacing:-.02em}
 .comments .giscus-wrap{display:flex;justify-content:center}
@@ -3256,6 +3272,15 @@ function shareBar(postUrl, title) {
   </div>`;
 }
 __name(shareBar, "shareBar");
+function articleToc(headings) {
+  const items = headings.filter((item) => item.level === 2 || item.level === 3);
+  if (items.length < 2) return "";
+  const links = items.map(
+    (item) => `<li class="toc-l${item.level}"><a href="#${encodeURIComponent(item.id)}">${escapeHtml(item.text)}</a></li>`
+  ).join("");
+  return `<nav class="toc" aria-label="\u6587\u7AE0\u76EE\u5F55"><h2>\u76EE\u5F55</h2><ol>${links}</ol></nav>`;
+}
+__name(articleToc, "articleToc");
 function postCard(post, categories) {
   const category = categories.find((item) => item.id === post.categoryId);
   const color = category?.color || "#0fb6a4";
@@ -3310,6 +3335,170 @@ function notFoundPage(settings, origin) {
   );
 }
 __name(notFoundPage, "notFoundPage");
+
+// src/markdown.ts
+function inline(raw) {
+  let text = escapeHtml(raw);
+  const tokens = [];
+  const hold = /* @__PURE__ */ __name((html) => `${tokens.push(html) - 1}`, "hold");
+  text = text.replace(
+    /`([^`]+)`/g,
+    (_match, code) => hold(`<code class="inline-code">${code}</code>`)
+  );
+  text = text.replace(
+    /!\[([^\]]*)\]\(([^)]+)\)/g,
+    (_match, alt, url) => hold(`<img src="${sanitizeHref(url)}" alt="${alt}" loading="lazy" decoding="async">`)
+  );
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, url) => {
+    const href = sanitizeHref(url);
+    const external = /^https?:\/\//i.test(href);
+    return hold(`<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`);
+  });
+  text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+  text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  text = text.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+  text = text.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  return text.replace(/\u0001(\d+)\u0001/g, (_match, index) => tokens[Number(index)] || "");
+}
+__name(inline, "inline");
+function plainText(raw) {
+  return escapeHtml(raw).replace(/[`*_~\[\]()#!>]/g, "").trim();
+}
+__name(plainText, "plainText");
+function renderArticle(markdown) {
+  const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const output = [];
+  const headings = [];
+  const usedIds = /* @__PURE__ */ new Set();
+  let paragraph = [];
+  let listItems = [];
+  let listTag = null;
+  let quote = [];
+  let inCode = false;
+  let codeLang = "";
+  let codeLines = [];
+  const flushParagraph = /* @__PURE__ */ __name(() => {
+    if (!paragraph.length) return;
+    output.push(`<p>${inline(paragraph.join(" "))}</p>`);
+    paragraph = [];
+  }, "flushParagraph");
+  const flushList = /* @__PURE__ */ __name(() => {
+    if (!listTag || !listItems.length) return;
+    output.push(`<${listTag}>${listItems.map((item) => `<li>${inline(item)}</li>`).join("")}</${listTag}>`);
+    listItems = [];
+    listTag = null;
+  }, "flushList");
+  const flushQuote = /* @__PURE__ */ __name(() => {
+    if (!quote.length) return;
+    output.push(`<blockquote>${inline(quote.join(" "))}</blockquote>`);
+    quote = [];
+  }, "flushQuote");
+  const flushAll = /* @__PURE__ */ __name(() => {
+    flushParagraph();
+    flushList();
+    flushQuote();
+  }, "flushAll");
+  for (const line of lines) {
+    if (inCode) {
+      if (/^\s*```/.test(line)) {
+        output.push(
+          `<pre class="code-block"${codeLang ? ` data-lang="${escapeHtml(codeLang)}"` : ""}><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`
+        );
+        inCode = false;
+        codeLang = "";
+        codeLines = [];
+      } else {
+        codeLines.push(line);
+      }
+      continue;
+    }
+    const fence = line.match(/^\s*```([\w+-]*)\s*$/);
+    if (fence) {
+      flushAll();
+      inCode = true;
+      codeLang = fence[1] || "";
+      codeLines = [];
+      continue;
+    }
+    if (!line.trim()) {
+      flushAll();
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      flushAll();
+      const level = heading[1].length;
+      const text = plainText(heading[2]);
+      const baseId = slugify(text).slice(0, 48) || `section-${output.length}`;
+      let id = baseId;
+      for (let index = 2; usedIds.has(id); index += 1) id = `${baseId}-${index}`;
+      usedIds.add(id);
+      headings.push({ level, id, text });
+      output.push(`<h${level} id="${escapeHtml(id)}">${inline(heading[2])}</h${level}>`);
+      continue;
+    }
+    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
+      flushAll();
+      output.push("<hr>");
+      continue;
+    }
+    const quoted = line.match(/^\s*>\s?(.*)$/);
+    if (quoted) {
+      flushParagraph();
+      flushList();
+      quote.push(quoted[1]);
+      continue;
+    }
+    if (quote.length) flushQuote();
+    const unordered = line.match(/^\s*[-*+]\s+(.*)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (unordered || ordered) {
+      flushParagraph();
+      const tag = unordered ? "ul" : "ol";
+      if (listTag !== tag) flushList();
+      listTag = tag;
+      listItems.push((unordered || ordered)[1]);
+      continue;
+    }
+    if (listTag) flushList();
+    paragraph.push(line.trim());
+  }
+  if (inCode && codeLines.length) {
+    output.push(`<pre class="code-block"><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+  }
+  flushAll();
+  return { html: output.join("\n"), headings };
+}
+__name(renderArticle, "renderArticle");
+
+// src/views.ts
+function categoryPill(category) {
+  const style = category?.color ? ` style="background:${escapeHtml(category.color)}1a;color:${escapeHtml(category.color)}"` : "";
+  return `<span class="pill"${style}>${escapeHtml(category?.name || "\u672A\u5206\u7C7B")}</span>`;
+}
+__name(categoryPill, "categoryPill");
+function postArticleHtml(input) {
+  const { post, category, share = "" } = input;
+  const { html, headings } = renderArticle(post.content);
+  const tags = post.tags.map((tag) => `#${escapeHtml(tag)}`).join("  ");
+  return `<article class="article">
+    <header class="article-header">
+      <div class="card-top">${categoryPill(category)}<time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
+      <h1>${escapeHtml(post.title)}</h1>
+      <div class="article-meta"><span>\u53D1\u5E03\u4E8E ${formatDate(post.publishedAt)}</span><span>\u66F4\u65B0\u4E8E ${formatDate(post.updatedAt)}</span><span>${tags}</span></div>
+    </header>
+    ${articleToc(headings)}
+    <div class="markdown">${html}</div>
+    ${share}
+  </article>`;
+}
+__name(postArticleHtml, "postArticleHtml");
+function pageArticleHtml(page2) {
+  const { html, headings } = renderArticle(page2.content);
+  return `<article class="article"><header class="article-header"><div class="card-top"><span class="pill">\u72EC\u7ACB\u9875\u9762</span><time>${formatDate(page2.updatedAt)}</time></div><h1>${escapeHtml(page2.title)}</h1></header>${articleToc(headings)}<div class="markdown">${html}</div></article>`;
+}
+__name(pageArticleHtml, "pageArticleHtml");
 
 // src/admin.ts
 var loginAttempts = /* @__PURE__ */ new Map();
@@ -3620,20 +3809,65 @@ async function dashboard(env, csrf, notice) {
         ${hidden("_dummy", "", csrf)}
         <button class="btn btn-ghost btn-small" type="submit" data-confirm="\u5199\u5165\u793A\u4F8B\u5185\u5BB9\u4F1A\u8986\u76D6\u540C\u540D\u793A\u4F8B\u6761\u76EE\uFF0C\u786E\u5B9A\u7EE7\u7EED\u5417\uFF1F">\u521D\u59CB\u5316\u793A\u4F8B\u5185\u5BB9</button>
       </form>
+      <form method="post" action="/admin/export" style="margin-top:12px">
+        ${hidden("_dummy", "", csrf)}
+        <button class="btn btn-ghost btn-small" type="submit">\u5BFC\u51FA\u6570\u636E\u5907\u4EFD\uFF08JSON\uFF09</button>
+      </form>
     </div>
     <div class="admin-card"><h2>\u6700\u8FD1\u6587\u7AE0</h2><ul>${recent}</ul></div>`;
   return adminLayout(settings, "\u7BA1\u7406\u6982\u89C8", content, "overview", csrf, notice);
 }
 __name(dashboard, "dashboard");
+var EXPORT_MAX_KEYS = 500;
+async function exportRoute(env) {
+  const keys = [];
+  let cursor;
+  for (; ; ) {
+    const page2 = await env.BLOG_KV.list({ cursor });
+    for (const key of page2.keys) keys.push(key.name);
+    if (page2.list_complete || keys.length >= EXPORT_MAX_KEYS) break;
+    cursor = page2.cursor;
+  }
+  const data = {};
+  const batchSize = 40;
+  for (let i = 0; i < keys.length; i += batchSize) {
+    const batch = keys.slice(i, i + batchSize);
+    const values = await Promise.all(batch.map((key) => env.BLOG_KV.get(key)));
+    batch.forEach((key, index) => {
+      data[key] = values[index];
+    });
+  }
+  const settings = await getSettings(env);
+  const payload = {
+    exportedAt: nowISO(),
+    site: settings.name,
+    count: keys.length,
+    truncated: keys.length >= EXPORT_MAX_KEYS,
+    // key -> 原始存储值（JSON 字符串）：恢复时按 key 原样写回即可
+    data
+  };
+  const filename = `qingyu-backup-${nowISO().slice(0, 10)}.json`;
+  return new Response(JSON.stringify(payload, null, 2), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store"
+    }
+  });
+}
+__name(exportRoute, "exportRoute");
 async function postsList(env, csrf, notice) {
   const settings = await getSettings(env);
   const [posts, categories] = await Promise.all([getPostIndex(env, true), getCategoryIndex(env, true)]);
   const rows = sortPosts(posts).map((post) => {
     const category = categories.find((item) => item.id === post.categoryId);
+    const scheduled = post.status === "published" && !isPubliclyVisible(post);
+    const statusLabel = scheduled ? "\u5B9A\u65F6\u53D1\u5E03" : post.status === "published" ? "\u5DF2\u53D1\u5E03" : "\u8349\u7A3F";
+    const statusClass = scheduled ? "scheduled" : post.status;
     return `<tr>
-        <td><strong>${escapeHtml(post.title)}</strong><br><span class="hint">/${escapeHtml(post.slug)}</span></td>
+        <td><strong>${escapeHtml(post.title)}</strong>${post.featured ? ' <span class="pill">\u7CBE\u9009</span>' : ""}<br><span class="hint">/${escapeHtml(post.slug)}</span></td>
         <td>${escapeHtml(category?.name || "\u672A\u5206\u7C7B")}</td>
-        <td><span class="status ${post.status}">${post.status === "published" ? "\u5DF2\u53D1\u5E03" : "\u8349\u7A3F"}</span></td>
+        <td><span class="status ${statusClass}">${statusLabel}</span></td>
         <td>${formatDateTime(post.publishedAt)}</td>
         <td><div class="row-actions"><a class="btn btn-ghost btn-small" href="/admin/posts/${encodeURIComponent(post.slug)}/edit">\u7F16\u8F91</a>
           <form method="post" action="/admin/posts/${encodeURIComponent(post.slug)}/delete">${hidden("_dummy", "", csrf)}<button class="btn btn-danger btn-small" type="submit" data-confirm="\u786E\u5B9A\u5220\u9664\u8FD9\u7BC7\u6587\u7AE0\u5417\uFF1F">\u5220\u9664</button></form></div></td>
@@ -3669,7 +3903,7 @@ async function postEditor(env, slug, csrf) {
     { value: "", label: "\u672A\u5206\u7C7B" },
     ...categories.map((item) => ({ value: item.id, label: item.name }))
   ];
-  const content = `<div class="admin-card"><h2>${slug ? "\u7F16\u8F91\u6587\u7AE0" : "\u5199\u65B0\u6587\u7AE0"}</h2>
+  const content = `<div class="admin-card"><div class="section-head"><h2>${slug ? "\u7F16\u8F91\u6587\u7AE0" : "\u5199\u65B0\u6587\u7AE0"}</h2>${slug ? `<a href="/admin/preview/post/${encodeURIComponent(slug)}" target="_blank" rel="noopener">\u9884\u89C8 \u2192</a>` : ""}</div>
     <form method="post" action="/admin/posts">
       ${hidden("id", slug || "", csrf)}
       <input type="hidden" name="postId" value="${escapeHtml(current.id)}">
@@ -3680,6 +3914,10 @@ async function postEditor(env, slug, csrf) {
         ${select("\u5206\u7C7B", "categoryId", categoryOptions, current.categoryId)}
         ${field("\u6807\u7B7E\uFF08\u9017\u53F7\u5206\u9694\uFF09", "tags", current.tags.join(", "))}
         ${select("\u72B6\u6001", "status", statusOptions(), current.status)}
+        <div class="field full"><label style="display:flex;gap:9px;align-items:center;font-weight:700;color:#3c5a62">
+          <input type="checkbox" name="featured" style="width:auto" ${current.featured ? "checked" : ""}>
+          \u5728\u9996\u9875\u300C\u7F16\u8F91\u7CBE\u9009\u300D\u63A8\u8350\u8FD9\u7BC7\u6587\u7AE0
+        </label></div>
         ${field("\u53D1\u5E03\u65F6\u95F4\uFF08\u5317\u4EAC\u65F6\u95F4\uFF09", "publishedAt", datetimeLocalValue(current.publishedAt), "datetime-local")}
         ${field("\u5C01\u9762\u56FE URL\uFF08\u53EF\u9009\uFF09", "cover", current.cover, "url", 'placeholder="https://..."')}
         <p class="hint" style="grid-column:1/-1;margin:-6px 0 0">\u63D0\u793A\uFF1A\u53EF\u5728\u540E\u53F0\u300C\u56FE\u5E8A\u300D\u9875\u9762\u4E0A\u4F20\u56FE\u7247\u540E\u590D\u5236\u94FE\u63A5\u7C98\u8D34\u5230\u8FD9\u91CC\u3002</p>
@@ -3711,7 +3949,8 @@ async function savePostRoute(form, env) {
     status: form.get("status") === "draft" ? "draft" : "published",
     cover: String(form.get("cover") || "").trim(),
     publishedAt: toISO(String(form.get("publishedAt") || "")),
-    updatedAt: nowISO()
+    updatedAt: nowISO(),
+    featured: form.get("featured") === "on"
   };
   await savePost(env, post, oldSlug || void 0);
   await bumpVersion(env);
@@ -3810,7 +4049,7 @@ async function pageEditor(env, slug, csrf) {
     status: "published",
     updatedAt: nowISO()
   };
-  const content = `<div class="admin-card"><h2>${slug ? "\u7F16\u8F91\u9875\u9762" : "\u65B0\u589E\u9875\u9762"}</h2>
+  const content = `<div class="admin-card"><div class="section-head"><h2>${slug ? "\u7F16\u8F91\u9875\u9762" : "\u65B0\u589E\u9875\u9762"}</h2>${slug ? `<a href="/admin/preview/page/${encodeURIComponent(slug)}" target="_blank" rel="noopener">\u9884\u89C8 \u2192</a>` : ""}</div>
     <form method="post" action="/admin/pages">
       ${hidden("id", slug || "", csrf)}
       <input type="hidden" name="pageId" value="${escapeHtml(current.id)}">
@@ -3847,6 +4086,43 @@ async function savePageRoute(form, env) {
   return redirect("/admin/pages?saved=1");
 }
 __name(savePageRoute, "savePageRoute");
+async function previewRoute(env, slug, kind, csrf) {
+  const settings = await getSettings(env);
+  const banner = '<div class="notice">\u9884\u89C8\u6A21\u5F0F\uFF1A\u8BFB\u53D6\u6700\u8FD1\u4E00\u6B21\u4FDD\u5B58\u7684\u5185\u5BB9\uFF0C\u8BBF\u5BA2\u770B\u4E0D\u5230\u8FD9\u4E2A\u9875\u9762\u3002</div>';
+  if (kind === "post") {
+    const [post, categories] = await Promise.all([getPost(env, slug, true), getCategoryIndex(env)]);
+    if (!post) {
+      return adminLayout(
+        settings,
+        "\u9884\u89C8\u5931\u8D25",
+        '<div class="admin-card"><h2>\u6587\u7AE0\u4E0D\u5B58\u5728</h2><p><a href="/admin/posts">\u8FD4\u56DE\u6587\u7AE0\u5217\u8868</a></p></div>',
+        "posts",
+        csrf
+      );
+    }
+    const category = categories.find((item) => item.id === post.categoryId);
+    const hint = isPubliclyVisible(post) ? "" : '<p class="hint">\u8FD9\u7BC7\u6587\u7AE0\u5C1A\u672A\u516C\u5F00\uFF08\u8349\u7A3F\u6216\u5B9A\u65F6\u672A\u5230\uFF09\uFF0C\u524D\u53F0\u8BBF\u5BA2\u4E0D\u53EF\u89C1\u3002</p>';
+    return adminLayout(
+      settings,
+      `\u9884\u89C8 \xB7 ${post.title}`,
+      `${banner}${postArticleHtml({ post, category })}${hint}`,
+      "posts",
+      csrf
+    );
+  }
+  const page2 = await getPage(env, slug, true);
+  if (!page2) {
+    return adminLayout(
+      settings,
+      "\u9884\u89C8\u5931\u8D25",
+      '<div class="admin-card"><h2>\u9875\u9762\u4E0D\u5B58\u5728</h2><p><a href="/admin/pages">\u8FD4\u56DE\u9875\u9762\u5217\u8868</a></p></div>',
+      "pages",
+      csrf
+    );
+  }
+  return adminLayout(settings, `\u9884\u89C8 \xB7 ${page2.title}`, `${banner}${pageArticleHtml(page2)}`, "pages", csrf);
+}
+__name(previewRoute, "previewRoute");
 async function linksList(env, csrf, notice) {
   const settings = await getSettings(env);
   const links = sortLinks(await getLinkIndex(env, true));
@@ -4094,6 +4370,11 @@ async function routeAdmin(request, env, path, url) {
     await seedDemoContent(env);
     return redirect("/admin?seeded=1");
   }
+  if (path === "/admin/export" && request.method === "POST") return exportRoute(env);
+  let match = path.match(/^\/admin\/preview\/post\/([^/]+)$/);
+  if (match && request.method === "GET") return previewRoute(env, match[1], "post", csrf);
+  match = path.match(/^\/admin\/preview\/page\/([^/]+)$/);
+  if (match && request.method === "GET") return previewRoute(env, match[1], "page", csrf);
   if (path === "/admin" || path === "/admin/") {
     if (request.method !== "GET") return textResponse("Method Not Allowed", 405);
     return dashboard(env, csrf, notice);
@@ -4103,7 +4384,7 @@ async function routeAdmin(request, env, path, url) {
     if (request.method === "POST" && form) return savePostRoute(form, env);
   }
   if (path === "/admin/posts/new" && request.method === "GET") return postEditor(env, null, csrf);
-  let match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
+  match = path.match(/^\/admin\/posts\/([^/]+)\/edit$/);
   if (match && request.method === "GET") return postEditor(env, match[1], csrf);
   match = path.match(/^\/admin\/posts\/([^/]+)\/delete$/);
   if (match && request.method === "POST") {
@@ -4260,135 +4541,6 @@ function renderComments(settings) {
 }
 __name(renderComments, "renderComments");
 
-// src/markdown.ts
-function inline(raw) {
-  let text = escapeHtml(raw);
-  const tokens = [];
-  const hold = /* @__PURE__ */ __name((html) => `${tokens.push(html) - 1}`, "hold");
-  text = text.replace(
-    /`([^`]+)`/g,
-    (_match, code) => hold(`<code class="inline-code">${code}</code>`)
-  );
-  text = text.replace(
-    /!\[([^\]]*)\]\(([^)]+)\)/g,
-    (_match, alt, url) => hold(`<img src="${sanitizeHref(url)}" alt="${alt}" loading="lazy" decoding="async">`)
-  );
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, url) => {
-    const href = sanitizeHref(url);
-    const external = /^https?:\/\//i.test(href);
-    return hold(`<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`);
-  });
-  text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-  text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-  text = text.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
-  text = text.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  return text.replace(/\u0001(\d+)\u0001/g, (_match, index) => tokens[Number(index)] || "");
-}
-__name(inline, "inline");
-function plainText(raw) {
-  return escapeHtml(raw).replace(/[`*_~\[\]()#!>]/g, "").trim();
-}
-__name(plainText, "plainText");
-function renderMarkdown(markdown) {
-  const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
-  const output = [];
-  let paragraph = [];
-  let listItems = [];
-  let listTag = null;
-  let quote = [];
-  let inCode = false;
-  let codeLang = "";
-  let codeLines = [];
-  const flushParagraph = /* @__PURE__ */ __name(() => {
-    if (!paragraph.length) return;
-    output.push(`<p>${inline(paragraph.join(" "))}</p>`);
-    paragraph = [];
-  }, "flushParagraph");
-  const flushList = /* @__PURE__ */ __name(() => {
-    if (!listTag || !listItems.length) return;
-    output.push(`<${listTag}>${listItems.map((item) => `<li>${inline(item)}</li>`).join("")}</${listTag}>`);
-    listItems = [];
-    listTag = null;
-  }, "flushList");
-  const flushQuote = /* @__PURE__ */ __name(() => {
-    if (!quote.length) return;
-    output.push(`<blockquote>${inline(quote.join(" "))}</blockquote>`);
-    quote = [];
-  }, "flushQuote");
-  const flushAll = /* @__PURE__ */ __name(() => {
-    flushParagraph();
-    flushList();
-    flushQuote();
-  }, "flushAll");
-  for (const line of lines) {
-    if (inCode) {
-      if (/^\s*```/.test(line)) {
-        output.push(
-          `<pre class="code-block"${codeLang ? ` data-lang="${escapeHtml(codeLang)}"` : ""}><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`
-        );
-        inCode = false;
-        codeLang = "";
-        codeLines = [];
-      } else {
-        codeLines.push(line);
-      }
-      continue;
-    }
-    const fence = line.match(/^\s*```([\w+-]*)\s*$/);
-    if (fence) {
-      flushAll();
-      inCode = true;
-      codeLang = fence[1] || "";
-      codeLines = [];
-      continue;
-    }
-    if (!line.trim()) {
-      flushAll();
-      continue;
-    }
-    const heading = line.match(/^(#{1,6})\s+(.*)$/);
-    if (heading) {
-      flushAll();
-      const level = heading[1].length;
-      const id = slugify(plainText(heading[2])).slice(0, 48) || `section-${output.length}`;
-      output.push(`<h${level} id="${id}">${inline(heading[2])}</h${level}>`);
-      continue;
-    }
-    if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) {
-      flushAll();
-      output.push("<hr>");
-      continue;
-    }
-    const quoted = line.match(/^\s*>\s?(.*)$/);
-    if (quoted) {
-      flushParagraph();
-      flushList();
-      quote.push(quoted[1]);
-      continue;
-    }
-    if (quote.length) flushQuote();
-    const unordered = line.match(/^\s*[-*+]\s+(.*)$/);
-    const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (unordered || ordered) {
-      flushParagraph();
-      const tag = unordered ? "ul" : "ol";
-      if (listTag !== tag) flushList();
-      listTag = tag;
-      listItems.push((unordered || ordered)[1]);
-      continue;
-    }
-    if (listTag) flushList();
-    paragraph.push(line.trim());
-  }
-  if (inCode && codeLines.length) {
-    output.push(`<pre class="code-block"><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
-  }
-  flushAll();
-  return output.join("\n");
-}
-__name(renderMarkdown, "renderMarkdown");
-
 // src/index.ts
 var PUBLIC_CACHE = "public, max-age=60, s-maxage=3600, stale-while-revalidate=300";
 var ASSET_CACHE = "public, max-age=86400, stale-while-revalidate=604800";
@@ -4451,9 +4603,9 @@ async function homeRoute(env, settings, url) {
     getCategoryIndex(env),
     getLinkIndex(env)
   ]);
-  const posts = sortPosts(postIndex.filter((item) => item.status === "published"));
-  const featured = posts[0];
-  const rest = posts.slice(1, 7);
+  const posts = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
+  const featured = posts.find((item) => item.featured) || posts[0];
+  const rest = posts.filter((item) => item.slug !== featured?.slug).slice(0, 6);
   const categoryCards = categories.slice(0, 8).map((category) => {
     const count = posts.filter((post) => post.categoryId === category.id).length;
     return `<a class="category-chip" href="/categories/${encodeURIComponent(category.slug)}"><strong>${escapeHtml(category.name)}</strong><span>${count} \u7BC7\u6587\u7AE0</span></a>`;
@@ -4483,7 +4635,7 @@ async function homeRoute(env, settings, url) {
 __name(homeRoute, "homeRoute");
 async function postsRoute(env, settings, url) {
   const [postIndex, categories] = await Promise.all([getPostIndex(env), getCategoryIndex(env)]);
-  const posts = sortPosts(postIndex.filter((item) => item.status === "published"));
+  const posts = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const perPage = 9;
   const totalPages = Math.max(1, Math.ceil(posts.length / perPage));
   const requested = Number(url.searchParams.get("page") || 1);
@@ -4503,23 +4655,17 @@ async function postDetailRoute(env, settings, slug, url) {
     getPostIndex(env),
     getCategoryIndex(env)
   ]);
-  if (!post || post.status !== "published") return notFound(settings, url.origin);
+  if (!post || !isPubliclyVisible(post)) return notFound(settings, url.origin);
   const category = categories.find((item) => item.id === post.categoryId);
   const related = sortPosts(
-    postIndex.filter((item) => item.status === "published" && item.categoryId === post.categoryId && item.slug !== slug)
+    postIndex.filter(
+      (item) => isPubliclyVisible(item) && item.categoryId === post.categoryId && item.slug !== slug
+    )
   ).slice(0, 3);
   const base = siteBaseUrl(settings.url, url.origin);
   const postUrl = `${base}/posts/${encodeURIComponent(slug)}`;
   const shareHtml = settings.share.enabled ? shareBar(postUrl, `${post.title} \xB7 ${settings.name}`) : "";
-  const body = `<article class="article">
-    <header class="article-header">
-      <div class="card-top"><span class="pill" ${category?.color ? `style="background:${escapeHtml(category.color)}1a;color:${escapeHtml(category.color)}"` : ""}>${escapeHtml(category?.name || "\u672A\u5206\u7C7B")}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
-      <h1>${escapeHtml(post.title)}</h1>
-      <div class="article-meta"><span>\u53D1\u5E03\u4E8E ${formatDate(post.publishedAt)}</span><span>\u66F4\u65B0\u4E8E ${formatDate(post.updatedAt)}</span><span>${post.tags.map((tag) => `#${escapeHtml(tag)}`).join("  ")}</span></div>
-    </header>
-    <div class="markdown">${renderMarkdown(post.content)}</div>
-    ${shareHtml}
-  </article>
+  const body = `${postArticleHtml({ post, category, share: shareHtml })}
   ${renderComments(settings)}
   ${related.length ? `<section class="section wrap">${sectionHead("\u76F8\u5173\u6587\u7AE0", "\u7EE7\u7EED\u8BFB\u70B9\u522B\u7684", "/posts")}<div class="grid grid-3">${related.map((item) => postCard(item, categories)).join("")}</div></section>` : ""}`;
   return page(layout(settings, post.title, body, {
@@ -4542,7 +4688,7 @@ async function categoriesRoute(env, settings, url) {
   const body = `<section class="section wrap">
     ${sectionHead("\u6587\u7AE0\u5206\u7C7B", "\u6309\u4E3B\u9898\u6D4F\u89C8\u5168\u90E8\u5185\u5BB9")}
     <div class="grid grid-3">${categories.map((category) => {
-    const count = posts.filter((item) => item.status === "published" && item.categoryId === category.id).length;
+    const count = posts.filter((item) => isPubliclyVisible(item) && item.categoryId === category.id).length;
     return `<a class="card post-card" href="/categories/${encodeURIComponent(category.slug)}"><div class="card-top"><span class="pill" style="background:${escapeHtml(category.color)}1a;color:${escapeHtml(category.color)}">\u5206\u7C7B</span><span>${count} \u7BC7</span></div><h3>${escapeHtml(category.name)}</h3><p>${escapeHtml(category.description || "\u6682\u65E0\u63CF\u8FF0")}</p><span class="read-more">\u67E5\u770B\u6587\u7AE0 \u2192</span></a>`;
   }).join("") || '<div class="empty"><h2>\u6682\u65E0\u5206\u7C7B</h2></div>'}</div>
   </section>`;
@@ -4553,7 +4699,7 @@ async function categoryDetailRoute(env, settings, slug, url) {
   const [categories, posts] = await Promise.all([getCategoryIndex(env), getPostIndex(env)]);
   const category = categories.find((item) => item.slug === slug);
   if (!category) return notFound(settings, url.origin);
-  const list = sortPosts(posts.filter((item) => item.status === "published" && item.categoryId === category.id));
+  const list = sortPosts(posts.filter((item) => isPubliclyVisible(item) && item.categoryId === category.id));
   const body = `<section class="section wrap">
     ${sectionHead(category.name, category.description || "\u8FD9\u4E2A\u5206\u7C7B\u4E0B\u7684\u5168\u90E8\u6587\u7AE0", "/categories", "\u6240\u6709\u5206\u7C7B")}
     <div class="grid grid-3">${list.map((item) => postCard(item, categories)).join("") || '<div class="empty"><h2>\u8FD9\u4E2A\u5206\u7C7B\u8FD8\u6CA1\u6709\u6587\u7AE0</h2></div>'}</div>
@@ -4563,7 +4709,7 @@ async function categoryDetailRoute(env, settings, slug, url) {
 __name(categoryDetailRoute, "categoryDetailRoute");
 async function pagesRoute(env, settings, url) {
   const pages = await getPageIndex(env);
-  const list = pages.filter((item) => item.status === "published");
+  const list = pages.filter((item) => isPubliclyVisible(item));
   const body = `<section class="section wrap">
     ${sectionHead("\u72EC\u7ACB\u9875\u9762", "\u5173\u4E8E\u3001\u9879\u76EE\u4E0E\u66F4\u591A\u5185\u5BB9")}
     <div class="grid grid-3">${list.map((item) => `<a class="card post-card" href="/pages/${encodeURIComponent(item.slug)}"><div class="card-top"><span class="pill">\u9875\u9762</span><span>${formatDate(item.updatedAt)}</span></div><h3>${escapeHtml(item.title)}</h3><span class="read-more">\u67E5\u770B\u9875\u9762 \u2192</span></a>`).join("") || '<div class="empty"><h2>\u6682\u65E0\u9875\u9762</h2></div>'}</div>
@@ -4573,8 +4719,8 @@ async function pagesRoute(env, settings, url) {
 __name(pagesRoute, "pagesRoute");
 async function pageDetailRoute(env, settings, slug, url) {
   const pageData = await getPage(env, slug);
-  if (!pageData || pageData.status !== "published") return notFound(settings, url.origin);
-  const body = `<article class="article"><header class="article-header"><div class="card-top"><span class="pill">\u72EC\u7ACB\u9875\u9762</span><time>${formatDate(pageData.updatedAt)}</time></div><h1>${escapeHtml(pageData.title)}</h1></header><div class="markdown">${renderMarkdown(pageData.content)}</div></article>`;
+  if (!pageData || !isPubliclyVisible(pageData)) return notFound(settings, url.origin);
+  const body = pageArticleHtml(pageData);
   return page(layout(settings, pageData.title, body, { active: "pages", origin: url.origin, canonicalPath: `/pages/${encodeURIComponent(slug)}` }));
 }
 __name(pageDetailRoute, "pageDetailRoute");
@@ -4595,7 +4741,7 @@ async function linksRoute(env, settings, url) {
 }
 __name(linksRoute, "linksRoute");
 async function archiveRoute(env, settings, url) {
-  const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === "published"));
+  const posts = sortPosts((await getPostIndex(env)).filter((item) => isPubliclyVisible(item)));
   const groups = /* @__PURE__ */ new Map();
   for (const post of posts) {
     const key = localMonthKey(post.publishedAt);
@@ -4616,12 +4762,12 @@ async function searchRoute(env, settings, url) {
     getCategoryIndex(env),
     getPageIndex(env)
   ]);
-  const published = sortPosts(postIndex.filter((item) => item.status === "published"));
+  const published = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const lower = query.toLowerCase();
   const results = lower ? published.filter(
     (post) => [post.title, post.excerpt, ...post.tags, post.searchText || ""].join(" ").toLowerCase().includes(lower)
   ) : [];
-  const pageResults = lower ? pages.filter((item) => item.status === "published" && item.title.toLowerCase().includes(lower)) : [];
+  const pageResults = lower ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower)) : [];
   const resultCards = results.map((post) => {
     const category = categories.find((item) => item.id === post.categoryId);
     const color = category?.color || "#0fb6a4";
@@ -4669,18 +4815,33 @@ function rssRoute(settings, posts, origin) {
   });
 }
 __name(rssRoute, "rssRoute");
-function sitemapRoute(settings, posts, categorySlugs, pageSlugs, origin) {
+function latestUpdatedAt(items, fallback) {
+  return items.reduce(
+    (latest, item) => item.updatedAt && item.updatedAt > latest ? item.updatedAt : latest,
+    fallback
+  );
+}
+__name(latestUpdatedAt, "latestUpdatedAt");
+function sitemapRoute(settings, posts, categories, pages, origin) {
   const base = siteBaseUrl(settings.url, origin);
+  const emptyFallback = "1970-01-01T00:00:00.000Z";
+  const siteUpdatedAt = latestUpdatedAt([...posts, ...pages], emptyFallback);
   const locs = [
-    { url: `${base}/`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
-    { url: `${base}/posts`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
-    { url: `${base}/archive`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
-    { url: `${base}/categories`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
-    { url: `${base}/pages`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
-    { url: `${base}/links`, lastmod: (/* @__PURE__ */ new Date()).toISOString() },
+    { url: `${base}/`, lastmod: siteUpdatedAt },
+    { url: `${base}/posts`, lastmod: siteUpdatedAt },
+    { url: `${base}/archive`, lastmod: siteUpdatedAt },
+    { url: `${base}/categories`, lastmod: siteUpdatedAt },
+    { url: `${base}/pages`, lastmod: latestUpdatedAt(pages, siteUpdatedAt) },
+    { url: `${base}/links`, lastmod: siteUpdatedAt },
     ...posts.map((post) => ({ url: `${base}/posts/${encodeURIComponent(post.slug)}`, lastmod: post.updatedAt })),
-    ...categorySlugs.map((slug) => ({ url: `${base}/categories/${encodeURIComponent(slug)}`, lastmod: (/* @__PURE__ */ new Date()).toISOString() })),
-    ...pageSlugs.map((slug) => ({ url: `${base}/pages/${encodeURIComponent(slug)}`, lastmod: (/* @__PURE__ */ new Date()).toISOString() }))
+    ...categories.map((category) => ({
+      url: `${base}/categories/${encodeURIComponent(category.slug)}`,
+      lastmod: latestUpdatedAt(
+        posts.filter((post) => post.categoryId === category.id),
+        siteUpdatedAt
+      )
+    })),
+    ...pages.map((page2) => ({ url: `${base}/pages/${encodeURIComponent(page2.slug)}`, lastmod: page2.updatedAt }))
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs.map((item) => `<url><loc>${escapeXml(item.url)}</loc><lastmod>${escapeXml(item.lastmod.slice(0, 10))}</lastmod></url>`).join("")}</urlset>`;
   return new Response(xml, {
@@ -4703,7 +4864,7 @@ async function publicRoute(env, settings, path, url) {
   match = path.match(/^\/pages\/([^/]+)$/);
   if (match) return pageDetailRoute(env, settings, match[1], url);
   if (path === "/rss.xml" || path === "/sitemap.xml" || path === "/robots.txt") {
-    const posts = sortPosts((await getPostIndex(env)).filter((item) => item.status === "published"));
+    const posts = sortPosts((await getPostIndex(env)).filter((item) => isPubliclyVisible(item)));
     if (path === "/rss.xml") return rssRoute(settings, posts, url.origin);
     const base = siteBaseUrl(settings.url, url.origin);
     if (path === "/robots.txt") {
@@ -4718,8 +4879,8 @@ Sitemap: ${base}/sitemap.xml
     return sitemapRoute(
       settings,
       posts,
-      categories.map((item) => item.slug),
-      pages.filter((item) => item.status === "published").map((item) => item.slug),
+      categories,
+      pages.filter((item) => isPubliclyVisible(item)),
       url.origin
     );
   }

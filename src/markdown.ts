@@ -38,9 +38,23 @@ function plainText(raw: string): string {
     .trim();
 }
 
+/** 正文标题，用于生成文章目录（TOC）。 */
+export interface Heading {
+  level: number;
+  id: string;
+  text: string;
+}
+
 export function renderMarkdown(markdown: string): string {
+  return renderArticle(markdown).html;
+}
+
+/** 渲染正文并返回标题列表，供文章目录锚点使用。 */
+export function renderArticle(markdown: string): { html: string; headings: Heading[] } {
   const lines = String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n');
   const output: string[] = [];
+  const headings: Heading[] = [];
+  const usedIds = new Set<string>();
   let paragraph: string[] = [];
   let listItems: string[] = [];
   let listTag: 'ul' | 'ol' | null = null;
@@ -107,8 +121,14 @@ export function renderMarkdown(markdown: string): string {
     if (heading) {
       flushAll();
       const level = heading[1].length;
-      const id = slugify(plainText(heading[2])).slice(0, 48) || `section-${output.length}`;
-      output.push(`<h${level} id="${id}">${inline(heading[2])}</h${level}>`);
+      const text = plainText(heading[2]);
+      // 同名标题会生成重复 id，导致锚点跳错位置，这里统一追加序号。
+      const baseId = slugify(text).slice(0, 48) || `section-${output.length}`;
+      let id = baseId;
+      for (let index = 2; usedIds.has(id); index += 1) id = `${baseId}-${index}`;
+      usedIds.add(id);
+      headings.push({ level, id, text });
+      output.push(`<h${level} id="${escapeHtml(id)}">${inline(heading[2])}</h${level}>`);
       continue;
     }
 
@@ -146,5 +166,5 @@ export function renderMarkdown(markdown: string): string {
     output.push(`<pre class="code-block"><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
   }
   flushAll();
-  return output.join('\n');
+  return { html: output.join('\n'), headings };
 }
