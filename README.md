@@ -1,6 +1,6 @@
 # Qingyu Blog · 青屿博客
 
-一个完全运行在 Cloudflare Workers 免费计划上的轻量动态博客。数据存于 KV，前台含首页、文章、分类、独立页面、友链、归档、全文搜索、RSS、Sitemap；后台可在线管理文章、分类、页面、友链、图床与站点设置，并支持集成 Giscus / Twikoo / Waline 等评论系统。内置 favicon 与默认 OG 分享图、完善 Open Graph 协议、文章页一键分享（含微信扫码）。主题清新、移动端响应式。
+一个完全运行在 Cloudflare Workers 免费计划上的轻量动态博客。数据存于 KV，前台含首页、文章、分类、独立页面、友链、归档、全文搜索、RSS、Sitemap；后台可在线管理文章、分类、页面、友链、图床与站点设置，并支持集成 Giscus / Twikoo / Waline 等评论系统。内置 favicon 与默认 OG 分享图、完善 Open Graph 协议、文章页一键分享（含微信扫码）。界面清新淡雅：衬线标题 + 纸感留白排版、低饱和青绿主色、轻描边卡片、深色模式与移动端响应式。
 
 > **开发者**：XFM · [github.com/xfm0797](https://github.com/xfm0797)
 > 仓库地址：`https://github.com/xfm0797/cf-kv-qyblog`

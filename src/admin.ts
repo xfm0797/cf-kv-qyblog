@@ -359,6 +359,7 @@ function adminLayout(
     { href: '/admin/settings', label: '站点设置', key: 'settings' },
   ];
   const sidebar = `<aside class="admin-sidebar">
+    <div class="admin-brand">${escapeHtml(settings.name)}</div>
     <h3>内容管理</h3>
     ${links
       .map(
@@ -373,7 +374,7 @@ function adminLayout(
       <button class="btn btn-ghost btn-small" type="submit" style="width:100%">退出登录</button>
     </form>
   </aside>`;
-  const body = `<div class="admin-shell">${sidebar}<section class="admin-main">${notice}${content}</section></div>`;
+  const body = `<div class="admin-shell">${sidebar}<section class="admin-main"><div class="admin-bar"><span>后台 · ${escapeHtml(title)}</span></div>${notice}${content}</section></div>`;
   return htmlResponse(layout(settings, title, body, { active: 'admin', bodyClass: 'admin-page' }), 200, {
     'Cache-Control': 'no-store',
   });

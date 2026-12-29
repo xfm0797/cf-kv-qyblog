@@ -93,9 +93,13 @@ function hero(settings: SiteSettings): string {
       </div>
     </div>
     <div class="hero-art" aria-hidden="true">
-      <div class="art-card one"><div class="art-dot"></div><div class="art-line"></div><div class="art-line short blue"></div></div>
-      <div class="art-card two"><div class="art-dot orange"></div><div class="art-line orange"></div><div class="art-line short"></div></div>
-      <div class="art-card three"><div class="art-line blue"></div><div class="art-line"></div><div class="art-line short orange"></div></div>
+      <span class="art-orb"></span>
+      <span class="art-orb small"></span>
+      <div class="art-note">
+        <span class="art-quote">“</span>
+        <p>慢一点，把日子过成自己喜欢的样子。写字、读书，留一点空白给风。</p>
+        <span class="art-sign">— ${escapeHtml(settings.name)}</span>
+      </div>
     </div>
   </div></section>`;
 }
