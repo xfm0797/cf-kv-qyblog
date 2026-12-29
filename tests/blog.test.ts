@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { renderArticle, renderMarkdown } from '../src/markdown.ts';
+import { articleToc, pagination } from '../src/theme.ts';
 import type { Env } from '../src/types.ts';
 import {
   b64urlDecode,
@@ -185,4 +186,24 @@ test('memo 命中缓存、失效后重载，且旧值不会覆盖新值', async 
   await slow;
   assert.equal(await fresh, 'new');
   invalidateMemo(key);
+});
+
+test('pagination 保留搜索筛选参数', () => {
+  const html = pagination(2, 5, '/search', { q: 'a b', cat: 'cat-tech' });
+  assert.ok(html.includes('page=3'));
+  assert.ok(html.includes('q=a+b'));
+  assert.ok(html.includes('cat=cat-tech'));
+  assert.equal(pagination(1, 1, '/search'), '');
+});
+
+test('articleToc 只收录 h2/h3，少于两条不渲染', () => {
+  assert.equal(articleToc([{ level: 1, id: 'a', text: 'A' }]), '');
+  const html = articleToc([
+    { level: 2, id: '安装', text: '安装' },
+    { level: 3, id: '安装-2', text: '安装' },
+    { level: 4, id: 'skip', text: 'Skip' },
+  ]);
+  assert.ok(html.includes('href="#%E5%AE%89%E8%A3%85"'));
+  assert.ok(html.includes('toc-l3'));
+  assert.ok(!html.includes('skip'));
 });

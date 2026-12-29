@@ -286,23 +286,54 @@ async function searchRoute(env: Env, settings: SiteSettings, url: URL): Promise<
   ]);
   const published = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const lower = query.toLowerCase();
-  // 全文搜索：标题、摘要、标签、正文索引片段（savePost 时已生成 searchText）
-  const results = lower
-    ? published.filter((post) =>
-        [post.title, post.excerpt, ...post.tags, post.searchText || '']
+  // 分类筛选：cat 接受分类 id 或 slug；只选分类不输关键词时列出该分类全部文章。
+  const rawCat = String(url.searchParams.get('cat') || '').trim();
+  const category = categories.find((item) => item.id === rawCat || item.slug === rawCat) || null;
+  const activeCat = category?.id || '';
+  const searching = Boolean(lower || activeCat);
+
+  const matched = searching
+    ? published.filter((post) => {
+        if (activeCat && post.categoryId !== activeCat) return false;
+        if (!lower) return true;
+        // 全文搜索：标题、摘要、标签、正文索引片段（savePost 时已生成 searchText）
+        return [post.title, post.excerpt, ...post.tags, post.searchText || '']
           .join(' ')
           .toLowerCase()
-          .includes(lower),
-      )
+          .includes(lower);
+      })
     : [];
-  const pageResults = lower
-    ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower))
-    : [];
+  const pageResults =
+    lower && !activeCat
+      ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower))
+      : [];
+
+  const perPage = 9;
+  const totalPages = Math.max(1, Math.ceil(matched.length / perPage));
+  const requested = Number(url.searchParams.get('page') || 1);
+  const current = Number.isFinite(requested) ? Math.min(Math.max(1, Math.floor(requested)), totalPages) : 1;
+  const results = matched.slice((current - 1) * perPage, current * perPage);
+
+  const searchHref = (cat: string, target?: number): string => {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (cat) params.set('cat', cat);
+    if (target && target > 1) params.set('page', String(target));
+    const qs = params.toString();
+    return `/search${qs ? `?${qs}` : ''}`;
+  };
+  const chips = [
+    `<a class="search-chip${activeCat ? '' : ' active'}" href="${escapeHtml(searchHref(''))}">全部</a>`,
+    ...categories.map(
+      (item) =>
+        `<a class="search-chip${item.id === activeCat ? ' active' : ''}" href="${escapeHtml(searchHref(item.id))}">${escapeHtml(item.name)}</a>`,
+    ),
+  ].join('');
 
   const resultCards = results
     .map((post) => {
-      const category = categories.find((item) => item.id === post.categoryId);
-      const color = category?.color || '#0fb6a4';
+      const postCategory = categories.find((item) => item.id === post.categoryId);
+      const color = postCategory?.color || '#0fb6a4';
       const snippetSource = (post.searchText || post.excerpt || '').slice(0, 160);
       // 正文命中时优先展示关键词附近的上下文
       let snippet = snippetSource;
@@ -310,7 +341,7 @@ async function searchRoute(env: Env, settings: SiteSettings, url: URL): Promise<
       if (pos > 60) snippet = `…${snippetSource.slice(pos - 60, pos + 100)}`;
       return `<article class="card post-card">
         <a href="/posts/${encodeURIComponent(post.slug)}">
-          <div class="card-top"><span class="pill" style="background:${escapeHtml(color)}1a;color:${escapeHtml(color)}">${escapeHtml(category?.name || '未分类')}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
+          <div class="card-top"><span class="pill" style="background:${escapeHtml(color)}1a;color:${escapeHtml(color)}">${escapeHtml(postCategory?.name || '未分类')}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
           <h3>${highlight(post.title, query)}</h3>
           <p>${highlight(snippet, query)}</p>
           <span class="read-more">阅读全文 →</span>
@@ -325,13 +356,31 @@ async function searchRoute(env: Env, settings: SiteSettings, url: URL): Promise<
     )
     .join('');
 
+  const summary = searching
+    ? `找到 ${matched.length} 篇文章${category ? `（${category.name}）` : ''}${pageResults.length ? `、${pageResults.length} 个页面` : ''}${lower ? `与「${query}」相关` : ''}`
+    : '输入关键词开始查找';
+  const categoryOptions = categories
+    .map(
+      (item) =>
+        `<option value="${escapeHtml(item.id)}"${item.id === activeCat ? ' selected' : ''}>${escapeHtml(item.name)}</option>`,
+    )
+    .join('');
   const body = `<section class="section wrap">
-    ${sectionHead('搜索文章', lower ? `找到 ${results.length} 篇文章、${pageResults.length} 个页面与「${query}」相关` : '输入关键词开始查找')}
-    <form class="search-box" method="get" action="/search"><input name="q" value="${escapeHtml(query)}" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索关键词"><button class="btn btn-primary" type="submit">搜索</button></form>
-    ${lower && results.length ? `<div class="grid grid-3">${resultCards}</div>` : ''}
-    ${lower && pageResults.length ? `<h2 style="font-size:1.15rem;margin:26px 0 14px">独立页面</h2><div class="grid grid-3">${pageCards}</div>` : ''}
-    ${lower && !results.length && !pageResults.length ? '<div class="empty"><h2>没有找到相关内容</h2><p>换个关键词试试。</p></div>' : ''}
-    ${!lower ? '<p class="hint">支持搜索文章标题、正文片段、摘要与标签。</p>' : ''}
+    ${sectionHead('搜索文章', summary)}
+    <form class="search-box" method="get" action="/search">
+      <input name="q" value="${escapeHtml(query)}" placeholder="搜索标题、正文、摘要或标签" aria-label="搜索关键词">
+      <select name="cat" class="search-select" aria-label="按分类筛选"><option value="">全部分类</option>${categoryOptions}</select>
+      <button class="btn btn-primary" type="submit">搜索</button>
+    </form>
+    <div class="search-chips">${chips}</div>
+    ${results.length ? `<div class="grid grid-3">${resultCards}</div>` : ''}
+    ${pageResults.length ? `<h2 style="font-size:1.15rem;margin:26px 0 14px">独立页面</h2><div class="grid grid-3">${pageCards}</div>` : ''}
+    ${searching && !matched.length && !pageResults.length ? '<div class="empty"><h2>没有找到相关内容</h2><p>换个关键词或分类试试。</p></div>' : ''}
+    ${!searching ? '<p class="hint">支持搜索文章标题、正文片段、摘要与标签，也可按分类浏览。</p>' : ''}
+    ${pagination(current, totalPages, '/search', {
+      ...(query ? { q: query } : {}),
+      ...(activeCat ? { cat: activeCat } : {}),
+    })}
   </section>`;
   // 搜索只读取摘要索引，开销低；结果不进缓存，避免任意关键词撑爆 Cache API。
   return page(layout(settings, '搜索', body, {

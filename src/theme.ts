@@ -186,9 +186,17 @@ mark{background:linear-gradient(transparent 55%,#ffe9a3 55%);color:inherit;paddi
 .archive-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .archive-list li{display:flex;justify-content:space-between;gap:14px;padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}
 .archive-list time{color:var(--muted);font-size:.85rem;white-space:nowrap}
-.search-box{display:flex;gap:10px;max-width:620px;margin:0 0 28px}
+.search-box{display:flex;gap:10px;max-width:720px;margin:0 0 18px}
 .search-box input{flex:1;padding:13px 18px;border-radius:999px;border:1px solid var(--line);background:#fff;outline:none}
 .search-box input:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(15,182,164,.12)}
+.search-select{padding:13px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);outline:none;cursor:pointer}
+.search-select:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(15,182,164,.12)}
+.search-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 26px}
+.search-chip{padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:.85rem;font-weight:600;transition:.18s ease}
+.search-chip:hover{border-color:#bce8df;color:var(--brand-dark)}
+.search-chip.active{background:var(--brand-soft);border-color:#bce8df;color:var(--brand-dark)}
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font-size:1rem;line-height:1;transition:.18s ease}
+.theme-toggle:hover{background:var(--brand-soft);border-color:#bce8df}
 .admin-shell{display:grid;grid-template-columns:230px 1fr;gap:26px;margin-top:32px;align-items:start}
 .admin-sidebar{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:18px;position:sticky;top:94px}
 .admin-sidebar h3{font-size:.78rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin:14px 10px 8px}
@@ -238,11 +246,38 @@ th{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.
   .hero{padding:48px 0 30px}
   .grid-3,.grid-2,.link-grid,.form-grid{grid-template-columns:1fr}
   .admin-shell{grid-template-columns:1fr}
+  .search-select{width:100%}
   .admin-sidebar{position:static}
   .article{padding:22px;border-radius:20px}
   .search-box{flex-direction:column}
   .search-box .btn{width:100%}
 }
+/* 深色模式：只覆盖变量与仍在用固定浅色的组件，保持主题一致 */
+[data-theme=dark]{--bg:#0e1b1e;--surface:#16282c;--surface-soft:#1b3135;--ink:#e4f2f0;--muted:#9db7bc;--brand:#2fd8c4;--brand-dark:#7fe8db;--brand-soft:#1c3a3c;--line:#27454b;--shadow:0 16px 40px rgba(0,0,0,.38);--shadow-sm:0 6px 18px rgba(0,0,0,.3)}
+[data-theme=dark] body::before,[data-theme=dark] body::after{opacity:.22}
+[data-theme=dark] .site-header{background:rgba(14,27,30,.82)}
+[data-theme=dark] .site-footer{background:rgba(14,27,30,.72)}
+[data-theme=dark] .hero-art{background:linear-gradient(145deg,#163035,#1b2733)}
+[data-theme=dark] .art-card{background:rgba(22,40,44,.92);border-color:rgba(255,255,255,.06)}
+[data-theme=dark] .featured{background:linear-gradient(135deg,#16282c,#162e2c)}
+[data-theme=dark] .featured-visual{background:linear-gradient(135deg,#1c3a3c,#1c2836)}
+[data-theme=dark] .btn-ghost,[data-theme=dark] .category-chip,[data-theme=dark] .pagination a,[data-theme=dark] .pagination span,[data-theme=dark] .archive-list li,[data-theme=dark] .field input,[data-theme=dark] .field select,[data-theme=dark] .field textarea,[data-theme=dark] .search-box input,[data-theme=dark] .search-select,[data-theme=dark] .search-chip,[data-theme=dark] .md-btn,[data-theme=dark] .share-btn,[data-theme=dark] .qr-card,[data-theme=dark] .login-card,[data-theme=dark] .theme-toggle{background:var(--surface);border-color:var(--line);color:var(--ink)}
+[data-theme=dark] .stat{background:linear-gradient(135deg,#182b2f,#16282c)}
+[data-theme=dark] .nav-admin{background:var(--brand)!important;color:#0e1b1e!important}
+[data-theme=dark] .nav-admin:hover{background:var(--brand-dark)!important}
+[data-theme=dark] .pagination .current{background:var(--brand);color:#0e1b1e;border-color:transparent}
+[data-theme=dark] .markdown{color:#cfe2e1}
+[data-theme=dark] .markdown blockquote{color:#a9c3c6}
+[data-theme=dark] .code-block{background:#0a171b;color:#cdeee9}
+[data-theme=dark] .inline-code{background:#1e363a;color:#ffb0c1}
+[data-theme=dark] .tag{background:#1e3438;color:#a8c0c4}
+[data-theme=dark] .field label{color:#b9d2d5}
+[data-theme=dark] .status.draft{background:#3a2a1a;color:#ffc38a}
+[data-theme=dark] .status.scheduled{background:#1f2c46;color:#a9c6ff}
+[data-theme=dark] .error{background:#3a1f1b;color:#ffb4a2}
+[data-theme=dark] .md-status.error{color:#ff9d84}
+[data-theme=dark] mark{color:#17343b}
+[data-theme=dark] .qr-close,[data-theme=dark] .menu-toggle{background:var(--surface-soft);color:var(--muted)}
 `;
 
 const ADMIN_JS = `
@@ -262,6 +297,25 @@ var toggle=document.querySelector('.menu-toggle');
 if(toggle) toggle.addEventListener('click',function(){
   document.querySelector('.nav').classList.toggle('open');
 });
+/* 深色模式切换：主题在 <head> 内联脚本中先行确定，这里只负责按钮状态与切换。 */
+(function(){
+  var btn=document.querySelector('[data-theme-toggle]');
+  if(!btn) return;
+  function sync(){
+    var dark=document.documentElement.dataset.theme==='dark';
+    btn.textContent=dark?'☀️':'🌙';
+    btn.setAttribute('aria-label',dark?'切换到浅色模式':'切换到深色模式');
+    btn.title=btn.getAttribute('aria-label');
+  }
+  sync();
+  btn.addEventListener('click',function(){
+    var dark=document.documentElement.dataset.theme==='dark';
+    if(dark) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme='dark';
+    try{localStorage.setItem('qy-theme',dark?'light':'dark');}catch(e){}
+    sync();
+  });
+})();
 `;
 
 /* 后台 Markdown 编辑器：工具栏、快捷键、拖拽/粘贴上传图床。 */
@@ -353,6 +407,39 @@ const EDITOR_JS = `
   });
 
   var canUpload=function(){return ta.getAttribute('data-bed')==='1';};
+  /* 上传前压缩：体积较大的位图先用 canvas 缩到长边 1600 再转 webp，GIF/SVG 保持原样。 */
+  var MAX_EDGE=1600,COMPRESS_BYTES=600*1024;
+  function loadLocalImage(file){
+    return new Promise(function(resolve,reject){
+      var objectUrl=URL.createObjectURL(file);
+      var img=new Image();
+      img.onload=function(){URL.revokeObjectURL(objectUrl);resolve(img);};
+      img.onerror=function(){URL.revokeObjectURL(objectUrl);reject(new Error('图片解码失败'));};
+      img.src=objectUrl;
+    });
+  }
+  async function compressImage(file){
+    if(!/^image\/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
+    if(file.size<=COMPRESS_BYTES) return file;
+    try{
+      var img=await loadLocalImage(file);
+      var width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+      if(!width||!height) return file;
+      var scale=Math.min(1,MAX_EDGE/Math.max(width,height));
+      var canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(width*scale));
+      canvas.height=Math.max(1,Math.round(height*scale));
+      var ctx=canvas.getContext('2d');
+      if(!ctx) return file;
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      var blob=await new Promise(function(resolve){canvas.toBlob(function(bitmap){resolve(bitmap);},'image/webp',0.86);});
+      if(!blob||blob.size>=file.size) return file;
+      var name=file.name||'image';
+      var dot=name.lastIndexOf('.');
+      if(dot>0) name=name.slice(0,dot);
+      return new File([blob],name+'.webp',{type:'image/webp'});
+    }catch(err){return file;}
+  }
   async function uploadFile(file){
     if(!csrfInput||!csrfInput.value) throw new Error('缺少 CSRF 凭证，请刷新页面后重试');
     var fd=new FormData();
@@ -370,9 +457,23 @@ const EDITOR_JS = `
     busy=true;
     for(var i=0;i<files.length;i++){
       var f=files[i];
-      setStatus('正在上传 '+(f.name||'图片')+' …（'+(i+1)+'/'+files.length+'）');
+      setStatus('正在处理 '+(f.name||'图片')+' …（'+(i+1)+'/'+files.length+'）');
       try{
-        var url=await uploadFile(f);
+        var upload=f;
+        if(f.size>COMPRESS_BYTES){
+          var shrunk=await compressImage(f);
+          if(shrunk!==f){
+            upload=shrunk;
+            setStatus('已压缩 '+(f.name||'图片')+'：'+Math.round(f.size/1024)+'KB → '+Math.round(shrunk.size/1024)+'KB，正在上传…');
+          }
+        }
+        var url;
+        try{
+          url=await uploadFile(upload);
+        }catch(uploadError){
+          // 图床不接受 webp 时回退原图再试一次
+          if(upload!==f) url=await uploadFile(f); else throw uploadError;
+        }
         var alt=(f.name||'图片').replace(/[\\[\\]]/g,'').replace(/\\.[a-z0-9]+$/i,'')||'图片';
         insertText('!['+alt+']('+url+')\\n');
         setStatus('已上传：'+(f.name||'图片'));
@@ -555,6 +656,7 @@ export function layout(
   <link rel="canonical" href="${escapeHtml(canonical)}">
   <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.name)} RSS" href="/rss.xml">
   <style>${CSS}</style>
+  <script>try{var t=localStorage.getItem('qy-theme');if(t?t==='dark':window.matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
   ${options.head || ''}
 </head>
 <body class="${escapeHtml(options.bodyClass || '')}">
@@ -562,7 +664,7 @@ export function layout(
     <div class="wrap header-inner">
       <a class="brand" href="/"><span class="brand-mark"></span><span>${escapeHtml(settings.name)}</span></a>
       <button class="menu-toggle" type="button" aria-label="展开导航">菜单</button>
-      <nav class="nav">${navHtml}<a class="nav-admin" href="/admin">管理</a></nav>
+      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深色模式" title="切换深色模式">🌙</button><a class="nav-admin" href="/admin">管理</a></nav>
     </div>
   </header>
   <main class="wrap ${options.bodyClass === 'admin-page' ? 'admin-wrap' : ''}">${body}</main>
@@ -656,12 +758,19 @@ export function sectionHead(title: string, subtitle: string, href?: string, link
   }</div>`;
 }
 
-export function pagination(page: number, totalPages: number, basePath: string): string {
+export function pagination(
+  page: number,
+  totalPages: number,
+  basePath: string,
+  params: Record<string, string> = {},
+): string {
   if (totalPages <= 1) return '';
+  // 附加查询参数（如搜索的 q / cat），保证翻页时不丢失筛选条件。
+  const extra = new URLSearchParams(params).toString();
   const link = (target: number, label: string) =>
     target === page
       ? `<span class="current">${label}</span>`
-      : `<a href="${escapeHtml(basePath)}?page=${target}">${label}</a>`;
+      : `<a href="${escapeHtml(basePath)}?${extra ? `${escapeHtml(extra)}&` : ''}page=${target}">${label}</a>`;
   const items: string[] = [];
   if (page > 1) items.push(link(page - 1, '上一页'));
   for (let i = 1; i <= totalPages; i += 1) {

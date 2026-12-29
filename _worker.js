@@ -2866,9 +2866,17 @@ mark{background:linear-gradient(transparent 55%,#ffe9a3 55%);color:inherit;paddi
 .archive-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
 .archive-list li{display:flex;justify-content:space-between;gap:14px;padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:12px}
 .archive-list time{color:var(--muted);font-size:.85rem;white-space:nowrap}
-.search-box{display:flex;gap:10px;max-width:620px;margin:0 0 28px}
+.search-box{display:flex;gap:10px;max-width:720px;margin:0 0 18px}
 .search-box input{flex:1;padding:13px 18px;border-radius:999px;border:1px solid var(--line);background:#fff;outline:none}
 .search-box input:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(15,182,164,.12)}
+.search-select{padding:13px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);outline:none;cursor:pointer}
+.search-select:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(15,182,164,.12)}
+.search-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 26px}
+.search-chip{padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:.85rem;font-weight:600;transition:.18s ease}
+.search-chip:hover{border-color:#bce8df;color:var(--brand-dark)}
+.search-chip.active{background:var(--brand-soft);border-color:#bce8df;color:var(--brand-dark)}
+.theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font-size:1rem;line-height:1;transition:.18s ease}
+.theme-toggle:hover{background:var(--brand-soft);border-color:#bce8df}
 .admin-shell{display:grid;grid-template-columns:230px 1fr;gap:26px;margin-top:32px;align-items:start}
 .admin-sidebar{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:18px;position:sticky;top:94px}
 .admin-sidebar h3{font-size:.78rem;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin:14px 10px 8px}
@@ -2918,11 +2926,38 @@ th{font-size:.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:.
   .hero{padding:48px 0 30px}
   .grid-3,.grid-2,.link-grid,.form-grid{grid-template-columns:1fr}
   .admin-shell{grid-template-columns:1fr}
+  .search-select{width:100%}
   .admin-sidebar{position:static}
   .article{padding:22px;border-radius:20px}
   .search-box{flex-direction:column}
   .search-box .btn{width:100%}
 }
+/* \u6DF1\u8272\u6A21\u5F0F\uFF1A\u53EA\u8986\u76D6\u53D8\u91CF\u4E0E\u4ECD\u5728\u7528\u56FA\u5B9A\u6D45\u8272\u7684\u7EC4\u4EF6\uFF0C\u4FDD\u6301\u4E3B\u9898\u4E00\u81F4 */
+[data-theme=dark]{--bg:#0e1b1e;--surface:#16282c;--surface-soft:#1b3135;--ink:#e4f2f0;--muted:#9db7bc;--brand:#2fd8c4;--brand-dark:#7fe8db;--brand-soft:#1c3a3c;--line:#27454b;--shadow:0 16px 40px rgba(0,0,0,.38);--shadow-sm:0 6px 18px rgba(0,0,0,.3)}
+[data-theme=dark] body::before,[data-theme=dark] body::after{opacity:.22}
+[data-theme=dark] .site-header{background:rgba(14,27,30,.82)}
+[data-theme=dark] .site-footer{background:rgba(14,27,30,.72)}
+[data-theme=dark] .hero-art{background:linear-gradient(145deg,#163035,#1b2733)}
+[data-theme=dark] .art-card{background:rgba(22,40,44,.92);border-color:rgba(255,255,255,.06)}
+[data-theme=dark] .featured{background:linear-gradient(135deg,#16282c,#162e2c)}
+[data-theme=dark] .featured-visual{background:linear-gradient(135deg,#1c3a3c,#1c2836)}
+[data-theme=dark] .btn-ghost,[data-theme=dark] .category-chip,[data-theme=dark] .pagination a,[data-theme=dark] .pagination span,[data-theme=dark] .archive-list li,[data-theme=dark] .field input,[data-theme=dark] .field select,[data-theme=dark] .field textarea,[data-theme=dark] .search-box input,[data-theme=dark] .search-select,[data-theme=dark] .search-chip,[data-theme=dark] .md-btn,[data-theme=dark] .share-btn,[data-theme=dark] .qr-card,[data-theme=dark] .login-card,[data-theme=dark] .theme-toggle{background:var(--surface);border-color:var(--line);color:var(--ink)}
+[data-theme=dark] .stat{background:linear-gradient(135deg,#182b2f,#16282c)}
+[data-theme=dark] .nav-admin{background:var(--brand)!important;color:#0e1b1e!important}
+[data-theme=dark] .nav-admin:hover{background:var(--brand-dark)!important}
+[data-theme=dark] .pagination .current{background:var(--brand);color:#0e1b1e;border-color:transparent}
+[data-theme=dark] .markdown{color:#cfe2e1}
+[data-theme=dark] .markdown blockquote{color:#a9c3c6}
+[data-theme=dark] .code-block{background:#0a171b;color:#cdeee9}
+[data-theme=dark] .inline-code{background:#1e363a;color:#ffb0c1}
+[data-theme=dark] .tag{background:#1e3438;color:#a8c0c4}
+[data-theme=dark] .field label{color:#b9d2d5}
+[data-theme=dark] .status.draft{background:#3a2a1a;color:#ffc38a}
+[data-theme=dark] .status.scheduled{background:#1f2c46;color:#a9c6ff}
+[data-theme=dark] .error{background:#3a1f1b;color:#ffb4a2}
+[data-theme=dark] .md-status.error{color:#ff9d84}
+[data-theme=dark] mark{color:#17343b}
+[data-theme=dark] .qr-close,[data-theme=dark] .menu-toggle{background:var(--surface-soft);color:var(--muted)}
 `;
 var ADMIN_JS = `
 document.addEventListener('click',function(e){
@@ -2941,6 +2976,25 @@ var toggle=document.querySelector('.menu-toggle');
 if(toggle) toggle.addEventListener('click',function(){
   document.querySelector('.nav').classList.toggle('open');
 });
+/* \u6DF1\u8272\u6A21\u5F0F\u5207\u6362\uFF1A\u4E3B\u9898\u5728 <head> \u5185\u8054\u811A\u672C\u4E2D\u5148\u884C\u786E\u5B9A\uFF0C\u8FD9\u91CC\u53EA\u8D1F\u8D23\u6309\u94AE\u72B6\u6001\u4E0E\u5207\u6362\u3002 */
+(function(){
+  var btn=document.querySelector('[data-theme-toggle]');
+  if(!btn) return;
+  function sync(){
+    var dark=document.documentElement.dataset.theme==='dark';
+    btn.textContent=dark?'\u2600\uFE0F':'\u{1F319}';
+    btn.setAttribute('aria-label',dark?'\u5207\u6362\u5230\u6D45\u8272\u6A21\u5F0F':'\u5207\u6362\u5230\u6DF1\u8272\u6A21\u5F0F');
+    btn.title=btn.getAttribute('aria-label');
+  }
+  sync();
+  btn.addEventListener('click',function(){
+    var dark=document.documentElement.dataset.theme==='dark';
+    if(dark) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme='dark';
+    try{localStorage.setItem('qy-theme',dark?'light':'dark');}catch(e){}
+    sync();
+  });
+})();
 `;
 var EDITOR_JS = `
 (function(){
@@ -3030,6 +3084,39 @@ var EDITOR_JS = `
   });
 
   var canUpload=function(){return ta.getAttribute('data-bed')==='1';};
+  /* \u4E0A\u4F20\u524D\u538B\u7F29\uFF1A\u4F53\u79EF\u8F83\u5927\u7684\u4F4D\u56FE\u5148\u7528 canvas \u7F29\u5230\u957F\u8FB9 1600 \u518D\u8F6C webp\uFF0CGIF/SVG \u4FDD\u6301\u539F\u6837\u3002 */
+  var MAX_EDGE=1600,COMPRESS_BYTES=600*1024;
+  function loadLocalImage(file){
+    return new Promise(function(resolve,reject){
+      var objectUrl=URL.createObjectURL(file);
+      var img=new Image();
+      img.onload=function(){URL.revokeObjectURL(objectUrl);resolve(img);};
+      img.onerror=function(){URL.revokeObjectURL(objectUrl);reject(new Error('\u56FE\u7247\u89E3\u7801\u5931\u8D25'));};
+      img.src=objectUrl;
+    });
+  }
+  async function compressImage(file){
+    if(!/^image/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
+    if(file.size<=COMPRESS_BYTES) return file;
+    try{
+      var img=await loadLocalImage(file);
+      var width=img.naturalWidth||img.width,height=img.naturalHeight||img.height;
+      if(!width||!height) return file;
+      var scale=Math.min(1,MAX_EDGE/Math.max(width,height));
+      var canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(width*scale));
+      canvas.height=Math.max(1,Math.round(height*scale));
+      var ctx=canvas.getContext('2d');
+      if(!ctx) return file;
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      var blob=await new Promise(function(resolve){canvas.toBlob(function(bitmap){resolve(bitmap);},'image/webp',0.86);});
+      if(!blob||blob.size>=file.size) return file;
+      var name=file.name||'image';
+      var dot=name.lastIndexOf('.');
+      if(dot>0) name=name.slice(0,dot);
+      return new File([blob],name+'.webp',{type:'image/webp'});
+    }catch(err){return file;}
+  }
   async function uploadFile(file){
     if(!csrfInput||!csrfInput.value) throw new Error('\u7F3A\u5C11 CSRF \u51ED\u8BC1\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u540E\u91CD\u8BD5');
     var fd=new FormData();
@@ -3047,9 +3134,23 @@ var EDITOR_JS = `
     busy=true;
     for(var i=0;i<files.length;i++){
       var f=files[i];
-      setStatus('\u6B63\u5728\u4E0A\u4F20 '+(f.name||'\u56FE\u7247')+' \u2026\uFF08'+(i+1)+'/'+files.length+'\uFF09');
+      setStatus('\u6B63\u5728\u5904\u7406 '+(f.name||'\u56FE\u7247')+' \u2026\uFF08'+(i+1)+'/'+files.length+'\uFF09');
       try{
-        var url=await uploadFile(f);
+        var upload=f;
+        if(f.size>COMPRESS_BYTES){
+          var shrunk=await compressImage(f);
+          if(shrunk!==f){
+            upload=shrunk;
+            setStatus('\u5DF2\u538B\u7F29 '+(f.name||'\u56FE\u7247')+'\uFF1A'+Math.round(f.size/1024)+'KB \u2192 '+Math.round(shrunk.size/1024)+'KB\uFF0C\u6B63\u5728\u4E0A\u4F20\u2026');
+          }
+        }
+        var url;
+        try{
+          url=await uploadFile(upload);
+        }catch(uploadError){
+          // \u56FE\u5E8A\u4E0D\u63A5\u53D7 webp \u65F6\u56DE\u9000\u539F\u56FE\u518D\u8BD5\u4E00\u6B21
+          if(upload!==f) url=await uploadFile(f); else throw uploadError;
+        }
         var alt=(f.name||'\u56FE\u7247').replace(/[\\[\\]]/g,'').replace(/\\.[a-z0-9]+$/i,'')||'\u56FE\u7247';
         insertText('!['+alt+']('+url+')\\n');
         setStatus('\u5DF2\u4E0A\u4F20\uFF1A'+(f.name||'\u56FE\u7247'));
@@ -3219,6 +3320,7 @@ function layout(settings, title, body, options = {}) {
   <link rel="canonical" href="${escapeHtml(canonical)}">
   <link rel="alternate" type="application/rss+xml" title="${escapeHtml(settings.name)} RSS" href="/rss.xml">
   <style>${CSS}</style>
+  <script>try{var t=localStorage.getItem('qy-theme');if(t?t==='dark':window.matchMedia('(prefers-color-scheme:dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}<\/script>
   ${options.head || ""}
 </head>
 <body class="${escapeHtml(options.bodyClass || "")}">
@@ -3226,7 +3328,7 @@ function layout(settings, title, body, options = {}) {
     <div class="wrap header-inner">
       <a class="brand" href="/"><span class="brand-mark"></span><span>${escapeHtml(settings.name)}</span></a>
       <button class="menu-toggle" type="button" aria-label="\u5C55\u5F00\u5BFC\u822A">\u83DC\u5355</button>
-      <nav class="nav">${navHtml}<a class="nav-admin" href="/admin">\u7BA1\u7406</a></nav>
+      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F" title="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F">\u{1F319}</button><a class="nav-admin" href="/admin">\u7BA1\u7406</a></nav>
     </div>
   </header>
   <main class="wrap ${options.bodyClass === "admin-page" ? "admin-wrap" : ""}">${body}</main>
@@ -3303,9 +3405,10 @@ function sectionHead(title, subtitle, href, linkLabel = "\u67E5\u770B\u5168\u90E
   return `<div class="section-head"><div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(subtitle)}</p></div>${href ? `<a href="${escapeHtml(href)}">${escapeHtml(linkLabel)} \u2192</a>` : ""}</div>`;
 }
 __name(sectionHead, "sectionHead");
-function pagination(page2, totalPages, basePath) {
+function pagination(page2, totalPages, basePath, params = {}) {
   if (totalPages <= 1) return "";
-  const link = /* @__PURE__ */ __name((target, label) => target === page2 ? `<span class="current">${label}</span>` : `<a href="${escapeHtml(basePath)}?page=${target}">${label}</a>`, "link");
+  const extra = new URLSearchParams(params).toString();
+  const link = /* @__PURE__ */ __name((target, label) => target === page2 ? `<span class="current">${label}</span>` : `<a href="${escapeHtml(basePath)}?${extra ? `${escapeHtml(extra)}&` : ""}page=${target}">${label}</a>`, "link");
   const items = [];
   if (page2 > 1) items.push(link(page2 - 1, "\u4E0A\u4E00\u9875"));
   for (let i = 1; i <= totalPages; i += 1) {
@@ -4764,20 +4867,45 @@ async function searchRoute(env, settings, url) {
   ]);
   const published = sortPosts(postIndex.filter((item) => isPubliclyVisible(item)));
   const lower = query.toLowerCase();
-  const results = lower ? published.filter(
-    (post) => [post.title, post.excerpt, ...post.tags, post.searchText || ""].join(" ").toLowerCase().includes(lower)
-  ) : [];
-  const pageResults = lower ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower)) : [];
+  const rawCat = String(url.searchParams.get("cat") || "").trim();
+  const category = categories.find((item) => item.id === rawCat || item.slug === rawCat) || null;
+  const activeCat = category?.id || "";
+  const searching = Boolean(lower || activeCat);
+  const matched = searching ? published.filter((post) => {
+    if (activeCat && post.categoryId !== activeCat) return false;
+    if (!lower) return true;
+    return [post.title, post.excerpt, ...post.tags, post.searchText || ""].join(" ").toLowerCase().includes(lower);
+  }) : [];
+  const pageResults = lower && !activeCat ? pages.filter((item) => isPubliclyVisible(item) && item.title.toLowerCase().includes(lower)) : [];
+  const perPage = 9;
+  const totalPages = Math.max(1, Math.ceil(matched.length / perPage));
+  const requested = Number(url.searchParams.get("page") || 1);
+  const current = Number.isFinite(requested) ? Math.min(Math.max(1, Math.floor(requested)), totalPages) : 1;
+  const results = matched.slice((current - 1) * perPage, current * perPage);
+  const searchHref = /* @__PURE__ */ __name((cat, target) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (cat) params.set("cat", cat);
+    if (target && target > 1) params.set("page", String(target));
+    const qs = params.toString();
+    return `/search${qs ? `?${qs}` : ""}`;
+  }, "searchHref");
+  const chips = [
+    `<a class="search-chip${activeCat ? "" : " active"}" href="${escapeHtml(searchHref(""))}">\u5168\u90E8</a>`,
+    ...categories.map(
+      (item) => `<a class="search-chip${item.id === activeCat ? " active" : ""}" href="${escapeHtml(searchHref(item.id))}">${escapeHtml(item.name)}</a>`
+    )
+  ].join("");
   const resultCards = results.map((post) => {
-    const category = categories.find((item) => item.id === post.categoryId);
-    const color = category?.color || "#0fb6a4";
+    const postCategory = categories.find((item) => item.id === post.categoryId);
+    const color = postCategory?.color || "#0fb6a4";
     const snippetSource = (post.searchText || post.excerpt || "").slice(0, 160);
     let snippet = snippetSource;
     const pos = lower ? snippetSource.toLowerCase().indexOf(lower) : -1;
     if (pos > 60) snippet = `\u2026${snippetSource.slice(pos - 60, pos + 100)}`;
     return `<article class="card post-card">
         <a href="/posts/${encodeURIComponent(post.slug)}">
-          <div class="card-top"><span class="pill" style="background:${escapeHtml(color)}1a;color:${escapeHtml(color)}">${escapeHtml(category?.name || "\u672A\u5206\u7C7B")}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
+          <div class="card-top"><span class="pill" style="background:${escapeHtml(color)}1a;color:${escapeHtml(color)}">${escapeHtml(postCategory?.name || "\u672A\u5206\u7C7B")}</span><time datetime="${escapeHtml(post.publishedAt)}">${formatDate(post.publishedAt)}</time></div>
           <h3>${highlight(post.title, query)}</h3>
           <p>${highlight(snippet, query)}</p>
           <span class="read-more">\u9605\u8BFB\u5168\u6587 \u2192</span>
@@ -4787,13 +4915,26 @@ async function searchRoute(env, settings, url) {
   const pageCards = pageResults.map(
     (item) => `<a class="card post-card" href="/pages/${encodeURIComponent(item.slug)}"><div class="card-top"><span class="pill">\u9875\u9762</span><span>${formatDate(item.updatedAt)}</span></div><h3>${highlight(item.title, query)}</h3><span class="read-more">\u67E5\u770B\u9875\u9762 \u2192</span></a>`
   ).join("");
+  const summary = searching ? `\u627E\u5230 ${matched.length} \u7BC7\u6587\u7AE0${category ? `\uFF08${category.name}\uFF09` : ""}${pageResults.length ? `\u3001${pageResults.length} \u4E2A\u9875\u9762` : ""}${lower ? `\u4E0E\u300C${query}\u300D\u76F8\u5173` : ""}` : "\u8F93\u5165\u5173\u952E\u8BCD\u5F00\u59CB\u67E5\u627E";
+  const categoryOptions = categories.map(
+    (item) => `<option value="${escapeHtml(item.id)}"${item.id === activeCat ? " selected" : ""}>${escapeHtml(item.name)}</option>`
+  ).join("");
   const body = `<section class="section wrap">
-    ${sectionHead("\u641C\u7D22\u6587\u7AE0", lower ? `\u627E\u5230 ${results.length} \u7BC7\u6587\u7AE0\u3001${pageResults.length} \u4E2A\u9875\u9762\u4E0E\u300C${query}\u300D\u76F8\u5173` : "\u8F93\u5165\u5173\u952E\u8BCD\u5F00\u59CB\u67E5\u627E")}
-    <form class="search-box" method="get" action="/search"><input name="q" value="${escapeHtml(query)}" placeholder="\u641C\u7D22\u6807\u9898\u3001\u6B63\u6587\u3001\u6458\u8981\u6216\u6807\u7B7E" aria-label="\u641C\u7D22\u5173\u952E\u8BCD"><button class="btn btn-primary" type="submit">\u641C\u7D22</button></form>
-    ${lower && results.length ? `<div class="grid grid-3">${resultCards}</div>` : ""}
-    ${lower && pageResults.length ? `<h2 style="font-size:1.15rem;margin:26px 0 14px">\u72EC\u7ACB\u9875\u9762</h2><div class="grid grid-3">${pageCards}</div>` : ""}
-    ${lower && !results.length && !pageResults.length ? '<div class="empty"><h2>\u6CA1\u6709\u627E\u5230\u76F8\u5173\u5185\u5BB9</h2><p>\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\u3002</p></div>' : ""}
-    ${!lower ? '<p class="hint">\u652F\u6301\u641C\u7D22\u6587\u7AE0\u6807\u9898\u3001\u6B63\u6587\u7247\u6BB5\u3001\u6458\u8981\u4E0E\u6807\u7B7E\u3002</p>' : ""}
+    ${sectionHead("\u641C\u7D22\u6587\u7AE0", summary)}
+    <form class="search-box" method="get" action="/search">
+      <input name="q" value="${escapeHtml(query)}" placeholder="\u641C\u7D22\u6807\u9898\u3001\u6B63\u6587\u3001\u6458\u8981\u6216\u6807\u7B7E" aria-label="\u641C\u7D22\u5173\u952E\u8BCD">
+      <select name="cat" class="search-select" aria-label="\u6309\u5206\u7C7B\u7B5B\u9009"><option value="">\u5168\u90E8\u5206\u7C7B</option>${categoryOptions}</select>
+      <button class="btn btn-primary" type="submit">\u641C\u7D22</button>
+    </form>
+    <div class="search-chips">${chips}</div>
+    ${results.length ? `<div class="grid grid-3">${resultCards}</div>` : ""}
+    ${pageResults.length ? `<h2 style="font-size:1.15rem;margin:26px 0 14px">\u72EC\u7ACB\u9875\u9762</h2><div class="grid grid-3">${pageCards}</div>` : ""}
+    ${searching && !matched.length && !pageResults.length ? '<div class="empty"><h2>\u6CA1\u6709\u627E\u5230\u76F8\u5173\u5185\u5BB9</h2><p>\u6362\u4E2A\u5173\u952E\u8BCD\u6216\u5206\u7C7B\u8BD5\u8BD5\u3002</p></div>' : ""}
+    ${!searching ? '<p class="hint">\u652F\u6301\u641C\u7D22\u6587\u7AE0\u6807\u9898\u3001\u6B63\u6587\u7247\u6BB5\u3001\u6458\u8981\u4E0E\u6807\u7B7E\uFF0C\u4E5F\u53EF\u6309\u5206\u7C7B\u6D4F\u89C8\u3002</p>' : ""}
+    ${pagination(current, totalPages, "/search", {
+    ...query ? { q: query } : {},
+    ...activeCat ? { cat: activeCat } : {}
+  })}
   </section>`;
   return page(layout(settings, "\u641C\u7D22", body, {
     active: "search",
