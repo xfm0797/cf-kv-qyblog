@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { renderArticle, renderMarkdown } from '../src/markdown.ts';
-import { articleToc, pagination } from '../src/theme.ts';
+import { articleToc, clientScript, pagination } from '../src/theme.ts';
 import type { Env } from '../src/types.ts';
 import {
   b64urlDecode,
@@ -206,4 +206,9 @@ test('articleToc 只收录 h2/h3，少于两条不渲染', () => {
   assert.ok(html.includes('href="#%E5%AE%89%E8%A3%85"'));
   assert.ok(html.includes('toc-l3'));
   assert.ok(!html.includes('skip'));
+});
+
+test('内联客户端脚本语法合法（防止模板转义破坏正则）', () => {
+  assert.doesNotThrow(() => new Function(clientScript(false)));
+  assert.doesNotThrow(() => new Function(clientScript(true)));
 });

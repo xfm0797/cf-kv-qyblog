@@ -297,6 +297,10 @@ tbody tr:hover{background:var(--surface-soft)}
 [data-theme=dark] .eyebrow{background:var(--surface)}
 `;
 
+/* 主题图标用内联 SVG，避免系统缺少 emoji 字体时显示成方框。 */
+const ICON_MOON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.9A8.6 8.6 0 1 1 11.1 3a6.8 6.8 0 0 0 9.9 9.9z"/></svg>';
+const ICON_SUN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></svg>';
+
 const ADMIN_JS = `
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-confirm]');
@@ -320,7 +324,7 @@ if(toggle) toggle.addEventListener('click',function(){
   if(!btn) return;
   function sync(){
     var dark=document.documentElement.dataset.theme==='dark';
-    btn.textContent=dark?'☀️':'🌙';
+    btn.innerHTML=dark?${JSON.stringify(ICON_SUN)}:${JSON.stringify(ICON_MOON)};
     btn.setAttribute('aria-label',dark?'切换到浅色模式':'切换到深色模式');
     btn.title=btn.getAttribute('aria-label');
   }
@@ -399,8 +403,8 @@ const EDITOR_JS = `
   var buttons=[
     ['h2','H2','二级标题'],['h3','H3','三级标题'],['bold','B','粗体 (Ctrl+B)'],['italic','I','斜体 (Ctrl+I)'],
     ['strike','S','删除线'],['quote','引用','引用'],['ul','• 列表','无序列表'],['ol','1. 列表','有序列表'],
-    ['code','行内代码','行内代码'],['codeblock','代码块','代码块'],['link','🔗 链接','插入链接'],
-    ['image','🖼 图片','插入图片'],['hr','— 分隔线','插入分隔线'],['table','▦ 表格','插入表格']
+    ['code','行内代码','行内代码'],['codeblock','代码块','代码块'],['link','链接','插入链接'],
+    ['image','图片','插入图片'],['hr','— 分隔线','插入分隔线'],['table','▦ 表格','插入表格']
   ];
   if(toolbar){
     toolbar.innerHTML=buttons.map(function(b){
@@ -436,7 +440,7 @@ const EDITOR_JS = `
     });
   }
   async function compressImage(file){
-    if(!/^image\/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
+    if(!/^image\\/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
     if(file.size<=COMPRESS_BYTES) return file;
     try{
       var img=await loadLocalImage(file);
@@ -519,7 +523,7 @@ const EDITOR_JS = `
     var upBtn=document.createElement('button');
     upBtn.type='button';
     upBtn.className='md-btn md-btn-upload';
-    upBtn.textContent='⬆ 上传到图床';
+    upBtn.textContent='上传到图床';
     upBtn.title='选择图片上传并插入 Markdown（也可以直接把图片拖进编辑器或截图后粘贴）';
     upBtn.addEventListener('click',function(){fileInput.click();});
     toolbar.appendChild(upBtn);
@@ -609,6 +613,11 @@ function scriptsFor(adminPage: boolean): string {
   return adminPage ? `${ADMIN_JS}${SHARE_JS}${EDITOR_JS}` : `${ADMIN_JS}${SHARE_JS}`;
 }
 
+/** 导出内联客户端脚本供单元测试校验语法，避免模板字符串转义破坏正则等。 */
+export function clientScript(adminPage = false): string {
+  return scriptsFor(adminPage);
+}
+
 export function layout(
   settings: SiteSettings,
   title: string,
@@ -636,7 +645,7 @@ export function layout(
     { label: '页面', href: '/pages', key: 'pages' },
     { label: '友链', href: '/links', key: 'links' },
     ...settings.nav.map((item) => ({ label: item.label, href: item.href, key: item.href })),
-    { label: '🔍', href: '/search', key: 'search', title: '搜索文章' },
+    { label: '搜索', href: '/search', key: 'search', title: '搜索文章' },
   ];
   const navHtml = navItems
     .map((item) => {
@@ -681,7 +690,7 @@ export function layout(
     <div class="wrap header-inner">
       <a class="brand" href="/"><span class="brand-mark"></span><span>${escapeHtml(settings.name)}</span></a>
       <button class="menu-toggle" type="button" aria-label="展开导航">菜单</button>
-      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深色模式" title="切换深色模式">🌙</button><a class="nav-admin" href="/admin">管理</a></nav>
+      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="切换深色模式" title="切换深色模式">${ICON_MOON}</button><a class="nav-admin" href="/admin">管理</a></nav>
     </div>
   </header>
   <main class="wrap ${options.bodyClass === 'admin-page' ? 'admin-wrap' : ''}">${body}</main>

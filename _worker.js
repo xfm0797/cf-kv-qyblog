@@ -2976,6 +2976,8 @@ tbody tr:hover{background:var(--surface-soft)}
 [data-theme=dark] .qr-close,[data-theme=dark] .menu-toggle{background:var(--surface-soft);color:var(--muted)}
 [data-theme=dark] .eyebrow{background:var(--surface)}
 `;
+var ICON_MOON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.9A8.6 8.6 0 1 1 11.1 3a6.8 6.8 0 0 0 9.9 9.9z"/></svg>';
+var ICON_SUN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></svg>';
 var ADMIN_JS = `
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-confirm]');
@@ -2999,7 +3001,7 @@ if(toggle) toggle.addEventListener('click',function(){
   if(!btn) return;
   function sync(){
     var dark=document.documentElement.dataset.theme==='dark';
-    btn.textContent=dark?'\u2600\uFE0F':'\u{1F319}';
+    btn.innerHTML=dark?${JSON.stringify(ICON_SUN)}:${JSON.stringify(ICON_MOON)};
     btn.setAttribute('aria-label',dark?'\u5207\u6362\u5230\u6D45\u8272\u6A21\u5F0F':'\u5207\u6362\u5230\u6DF1\u8272\u6A21\u5F0F');
     btn.title=btn.getAttribute('aria-label');
   }
@@ -3076,8 +3078,8 @@ var EDITOR_JS = `
   var buttons=[
     ['h2','H2','\u4E8C\u7EA7\u6807\u9898'],['h3','H3','\u4E09\u7EA7\u6807\u9898'],['bold','B','\u7C97\u4F53 (Ctrl+B)'],['italic','I','\u659C\u4F53 (Ctrl+I)'],
     ['strike','S','\u5220\u9664\u7EBF'],['quote','\u5F15\u7528','\u5F15\u7528'],['ul','\u2022 \u5217\u8868','\u65E0\u5E8F\u5217\u8868'],['ol','1. \u5217\u8868','\u6709\u5E8F\u5217\u8868'],
-    ['code','\u884C\u5185\u4EE3\u7801','\u884C\u5185\u4EE3\u7801'],['codeblock','\u4EE3\u7801\u5757','\u4EE3\u7801\u5757'],['link','\u{1F517} \u94FE\u63A5','\u63D2\u5165\u94FE\u63A5'],
-    ['image','\u{1F5BC} \u56FE\u7247','\u63D2\u5165\u56FE\u7247'],['hr','\u2014 \u5206\u9694\u7EBF','\u63D2\u5165\u5206\u9694\u7EBF'],['table','\u25A6 \u8868\u683C','\u63D2\u5165\u8868\u683C']
+    ['code','\u884C\u5185\u4EE3\u7801','\u884C\u5185\u4EE3\u7801'],['codeblock','\u4EE3\u7801\u5757','\u4EE3\u7801\u5757'],['link','\u94FE\u63A5','\u63D2\u5165\u94FE\u63A5'],
+    ['image','\u56FE\u7247','\u63D2\u5165\u56FE\u7247'],['hr','\u2014 \u5206\u9694\u7EBF','\u63D2\u5165\u5206\u9694\u7EBF'],['table','\u25A6 \u8868\u683C','\u63D2\u5165\u8868\u683C']
   ];
   if(toolbar){
     toolbar.innerHTML=buttons.map(function(b){
@@ -3113,7 +3115,7 @@ var EDITOR_JS = `
     });
   }
   async function compressImage(file){
-    if(!/^image/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
+    if(!/^image\\/(jpeg|png|webp|bmp)$/i.test(file.type||'')) return file;
     if(file.size<=COMPRESS_BYTES) return file;
     try{
       var img=await loadLocalImage(file);
@@ -3196,7 +3198,7 @@ var EDITOR_JS = `
     var upBtn=document.createElement('button');
     upBtn.type='button';
     upBtn.className='md-btn md-btn-upload';
-    upBtn.textContent='\u2B06 \u4E0A\u4F20\u5230\u56FE\u5E8A';
+    upBtn.textContent='\u4E0A\u4F20\u5230\u56FE\u5E8A';
     upBtn.title='\u9009\u62E9\u56FE\u7247\u4E0A\u4F20\u5E76\u63D2\u5165 Markdown\uFF08\u4E5F\u53EF\u4EE5\u76F4\u63A5\u628A\u56FE\u7247\u62D6\u8FDB\u7F16\u8F91\u5668\u6216\u622A\u56FE\u540E\u7C98\u8D34\uFF09';
     upBtn.addEventListener('click',function(){fileInput.click();});
     toolbar.appendChild(upBtn);
@@ -3303,7 +3305,7 @@ function layout(settings, title, body, options = {}) {
     { label: "\u9875\u9762", href: "/pages", key: "pages" },
     { label: "\u53CB\u94FE", href: "/links", key: "links" },
     ...settings.nav.map((item) => ({ label: item.label, href: item.href, key: item.href })),
-    { label: "\u{1F50D}", href: "/search", key: "search", title: "\u641C\u7D22\u6587\u7AE0" }
+    { label: "\u641C\u7D22", href: "/search", key: "search", title: "\u641C\u7D22\u6587\u7AE0" }
   ];
   const navHtml = navItems.map((item) => {
     const active = options.active === item.key || item.key === "posts" && options.active === "post";
@@ -3345,7 +3347,7 @@ function layout(settings, title, body, options = {}) {
     <div class="wrap header-inner">
       <a class="brand" href="/"><span class="brand-mark"></span><span>${escapeHtml(settings.name)}</span></a>
       <button class="menu-toggle" type="button" aria-label="\u5C55\u5F00\u5BFC\u822A">\u83DC\u5355</button>
-      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F" title="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F">\u{1F319}</button><a class="nav-admin" href="/admin">\u7BA1\u7406</a></nav>
+      <nav class="nav">${navHtml}<button class="theme-toggle" type="button" data-theme-toggle aria-label="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F" title="\u5207\u6362\u6DF1\u8272\u6A21\u5F0F">${ICON_MOON}</button><a class="nav-admin" href="/admin">\u7BA1\u7406</a></nav>
     </div>
   </header>
   <main class="wrap ${options.bodyClass === "admin-page" ? "admin-wrap" : ""}">${body}</main>
