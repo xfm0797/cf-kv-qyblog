@@ -217,10 +217,13 @@ export async function getPost(env: Env, slug: string, force = false): Promise<Po
 }
 
 export async function savePost(env: Env, post: Post, oldSlug?: string): Promise<void> {
-  if (oldSlug && oldSlug !== post.slug) await env.BLOG_KV.delete(`post:${oldSlug}`);
+  // 先写新键再删旧键：写入失败时旧 slug 仍可访问，避免改 slug 时丢内容。
   await env.BLOG_KV.put(`post:${post.slug}`, JSON.stringify(post));
   invalidateMemo(`post:${post.slug}`);
-  if (oldSlug) invalidateMemo(`post:${oldSlug}`);
+  if (oldSlug && oldSlug !== post.slug) {
+    await env.BLOG_KV.delete(`post:${oldSlug}`);
+    invalidateMemo(`post:${oldSlug}`);
+  }
   await mutateIndex<PostSummary>(env, KEYS.posts, (index) => [
     postSummary(post),
     ...index.filter((item) => item.slug !== post.slug && item.slug !== oldSlug),
@@ -242,10 +245,13 @@ export async function getPage(env: Env, slug: string, force = false): Promise<Pa
 }
 
 export async function savePage(env: Env, page: Page, oldSlug?: string): Promise<void> {
-  if (oldSlug && oldSlug !== page.slug) await env.BLOG_KV.delete(`page:${oldSlug}`);
+  // 先写新键再删旧键，避免写入失败时页面内容丢失。
   await env.BLOG_KV.put(`page:${page.slug}`, JSON.stringify(page));
   invalidateMemo(`page:${page.slug}`);
-  if (oldSlug) invalidateMemo(`page:${oldSlug}`);
+  if (oldSlug && oldSlug !== page.slug) {
+    await env.BLOG_KV.delete(`page:${oldSlug}`);
+    invalidateMemo(`page:${oldSlug}`);
+  }
   await mutateIndex<PageSummary>(env, KEYS.pages, (index) => [
     pageSummary(page),
     ...index.filter((item) => item.slug !== page.slug && item.slug !== oldSlug),
@@ -271,10 +277,13 @@ export async function saveCategory(
   category: Category,
   oldSlug?: string,
 ): Promise<void> {
-  if (oldSlug && oldSlug !== category.slug) await env.BLOG_KV.delete(`category:${oldSlug}`);
+  // 先写新键再删旧键，避免写入失败时分类数据丢失。
   await env.BLOG_KV.put(`category:${category.slug}`, JSON.stringify(category));
   invalidateMemo(`category:${category.slug}`);
-  if (oldSlug) invalidateMemo(`category:${oldSlug}`);
+  if (oldSlug && oldSlug !== category.slug) {
+    await env.BLOG_KV.delete(`category:${oldSlug}`);
+    invalidateMemo(`category:${oldSlug}`);
+  }
   await mutateIndex<CategorySummary>(env, KEYS.categories, (index) => [
     categorySummary(category),
     ...index.filter((item) => item.slug !== category.slug && item.slug !== oldSlug),
